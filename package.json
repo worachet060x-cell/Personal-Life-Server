@@ -1,0 +1,37 @@
+{
+  "name": "smart-fitness",
+  "version": "0.7.1",
+  "description": "Personal fitness and calorie tracker",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "setup": "node scripts/setup.js",
+    "db:init": "node scripts/initDb.js",
+    "db:check": "node scripts/checkDb.js",
+    "db:seed": "node scripts/seed.js",
+    "user:admin": "node scripts/user.js admin",
+    "user:reset": "node scripts/user.js reset",
+    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "chart.js": "^4.6.3",
+    "dotenv": "^17.4.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "express-session": "^1.19.0",
+    "helmet": "^8.3.1",
+    "lucide": "^1.89.0",
+    "mysql2": "^3.26.6"
+  },
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "bcrypt@6.0.0": true
+  }
+}

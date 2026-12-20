@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1011">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Smart Fitness</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+  <p id="loading" class="center muted">กำลังโหลด…</p>
+  <noscript><p class="center">ต้องเปิดใช้ JavaScript</p></noscript>
+
+  <!-- ===== เข้าสู่ระบบ / สมัคร ===== -->
+  <main id="auth-view" class="center" hidden>
+    <div class="card auth-card">
+      <h1 class="brand">Smart <span>Fitness</span></h1>
+
+      <form id="login-form" novalidate>
+        <p class="muted">เข้าสู่ระบบ</p>
+        <label>ชื่อผู้ใช้หรืออีเมล
+          <input name="identifier" autocomplete="username" autocapitalize="none" required>
+        </label>
+        <label>รหัสผ่าน
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <p class="form-message" role="alert"></p>
+        <button class="primary" type="submit">เข้าสู่ระบบ</button>
+        <button class="link" type="button" data-show="register-form" id="to-register" hidden>สมัครบัญชีใหม่</button>
+      </form>
+
+      <form id="register-form" novalidate hidden>
+        <p class="muted">สมัครบัญชีใหม่</p>
+        <label>ชื่อผู้ใช้
+          <input name="username" autocomplete="username" autocapitalize="none" required>
+          <small data-error="username"></small>
+        </label>
+        <label>อีเมล
+          <input name="email" type="email" autocomplete="email" required>
+          <small data-error="email"></small>
+        </label>
+        <label>รหัสผ่าน (อย่างน้อย 10 ตัว)
+          <input name="password" type="password" autocomplete="new-password" required>
+          <small data-error="password"></small>
+        </label>
+        <p class="form-message" role="alert"></p>
+        <button class="primary" type="submit">สมัคร</button>
+        <button class="link" type="button" data-show="login-form">มีบัญชีแล้ว</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ===== หน้าหลักหลัง login ===== -->
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <button id="menu-button" class="icon-button" type="button" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">
+        <i data-lucide="menu"></i>
+      </button>
+      <span class="brand">Smart <span>Fitness</span></span>
+    </header>
+    <div id="backdrop" class="backdrop" hidden></div>
+
+    <aside id="sidebar" class="sidebar">
+      <p class="brand">Smart <span>Fitness</span></p>
+      <nav aria-label="เมนูหลัก">
+        <a href="#dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</a>
+        <a href="#nutrition"><i data-lucide="apple"></i>Nutrition</a>
+        <a href="#food-diary"><i data-lucide="book-open"></i>Food Diary</a>
+        <a href="#goals"><i data-lucide="target"></i>Nutrition Goals</a>
+        <a href="#water"><i data-lucide="droplet"></i>Water Tracker</a>
+        <a href="#body"><i data-lucide="ruler"></i>Body Tracking</a>
+        <a href="#analytics"><i data-lucide="chart-column"></i>Analytics</a>
+        <a href="#workout"><i data-lucide="dumbbell"></i>Workout Planner</a>
+        <a href="#settings"><i data-lucide="settings"></i>Settings</a>
+        <a href="#members" id="members-link" hidden><i data-lucide="users"></i>Members</a>
+      </nav>
+      <div class="account">
+        <a class="who" href="#settings">
+          <span id="avatar" class="avatar" aria-hidden="true"></span>
+          <span><strong id="display-name"></strong><small id="user-email"></small></span>
+        </a>
+        <button id="logout-button" type="button"><i data-lucide="log-out"></i>Logout</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="page-head">
+        <h1 id="page-title"></h1>
+        <div id="date-bar" class="date-bar" hidden>
+          <button type="button" class="icon" id="date-prev" aria-label="วันก่อนหน้า"><i data-lucide="chevron-left"></i></button>
+          <input type="date" id="date-input" aria-label="เลือกวันที่" min="2000-01-01">
+          <button type="button" class="icon" id="date-next" aria-label="วันถัดไป"><i data-lucide="chevron-right"></i></button>
+          <button type="button" id="date-today">วันนี้</button>
+        </div>
+      </div>
+      <p id="page-error" class="form-message" role="alert"></p>
+
+      <section id="placeholder-page" class="card empty" hidden>
+        <i data-lucide="hammer"></i>
+        <p id="placeholder-text" class="muted"></p>
+      </section>
+
+      <section id="dashboard-page" hidden></section>
+      <section id="diary-page" hidden></section>
+
+      <section id="foods-page" hidden>
+        <div class="toolbar">
+          <input type="search" id="foods-search" placeholder="ค้นหาอาหาร" aria-label="ค้นหาอาหาร" maxlength="150">
+          <select id="foods-filter" aria-label="ตัวกรอง">
+            <option value="">ทั้งหมด</option>
+            <option value="favorites">รายการโปรด</option>
+            <option value="mine">อาหารของฉัน</option>
+          </select>
+          <button type="button" class="primary" id="food-new"><i data-lucide="plus"></i>เพิ่มอาหาร</button>
+        </div>
+        <ul id="foods-list" class="card list"></ul>
+        <p class="muted note">ค่าโภชนาการเป็นค่าประมาณ ร้านและสูตรต่างกันอาจได้ค่าต่างกันมาก ถ้ามีฉลากหรือสูตรของตัวเอง เพิ่มเป็น "อาหารของฉัน" ได้</p>
+      </section>
+
+      <section id="goals-page" class="settings" hidden>
+        <article class="card">
+          <h2>ค่าที่คำนวณจากโปรไฟล์</h2>
+          <div id="calc-result"></div>
+        </article>
+        <form id="goals-form" class="card" novalidate>
+          <h2>เป้าหมายต่อวันของฉัน</h2>
+          <p id="goal-source" class="muted note"></p>
+          <div class="fields">
+            <label class="wide">พลังงาน (kcal)
+              <input name="calories_kcal" type="number" inputmode="decimal" step="any">
+              <small data-error="calories_kcal"></small>
+            </label>
+            <label class="third">โปรตีน (g)
+              <input name="protein_g" type="number" inputmode="decimal" step="any">
+              <small data-error="protein_g"></small>
+            </label>
+            <label class="third">คาร์บ (g)
+              <input name="carbs_g" type="number" inputmode="decimal" step="any">
+              <small data-error="carbs_g"></small>
+            </label>
+            <label class="third">ไขมัน (g)
+              <input name="fat_g" type="number" inputmode="decimal" step="any">
+              <small data-error="fat_g"></small>
+            </label>
+            <label class="wide">น้ำดื่ม (ml)
+              <input name="water_ml" type="number" inputmode="decimal" step="any">
+              <small data-error="water_ml"></small>
+            </label>
+          </div>
+          <p class="muted note">มีผลตั้งแต่วันนี้ วันก่อนหน้ายังใช้เป้าเดิม</p>
+          <p class="form-message" role="status"></p>
+          <button class="primary" type="submit">บันทึกเป้าหมาย</button>
+        </form>
+      </section>
+
+      <section id="water-page" class="settings" hidden>
+        <div class="stack">
+          <article class="card">
+            <div id="water-summary" aria-live="polite"></div>
+            <div class="quick">
+              <button type="button" data-water="100">+100 ml</button>
+              <button type="button" data-water="250">+250 ml</button>
+              <button type="button" data-water="500">+500 ml</button>
+            </div>
+            <form id="water-form" class="inline-form" novalidate>
+              <input name="amount_ml" type="number" inputmode="numeric" step="1" placeholder="ปริมาณอื่น (ml)" aria-label="ปริมาณน้ำ (ml)">
+              <button type="submit">เพิ่ม</button>
+              <small data-error="amount_ml"></small>
+              <p class="form-message" role="alert"></p>
+            </form>
+          </article>
+          <article class="card">
+            <h2>รายการของวันที่เลือก</h2>
+            <ul id="water-list" class="list"></ul>
+          </article>
+        </div>
+        <div class="stack">
+          <article class="card">
+            <h2>14 วันย้อนหลัง</h2>
+            <div class="chart"><canvas id="water-chart" role="img" aria-label="กราฟปริมาณน้ำรายวัน 14 วัน"></canvas></div>
+          </article>
+          <form id="water-goal-form" class="card" novalidate>
+            <label>เป้าหมายน้ำต่อวัน (ml)
+              <input name="water_ml" type="number" inputmode="numeric" step="50">
+              <small data-error="water_ml"></small>
+            </label>
+            <p class="form-message" role="status"></p>
+            <button type="submit">บันทึกเป้าน้ำ</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="body-page" hidden>
+        <div class="settings">
+          <article class="card">
+            <h2>กราฟน้ำหนัก</h2>
+            <p id="weight-summary" class="muted"></p>
+            <div class="chart"><canvas id="weight-chart" role="img" aria-label="กราฟน้ำหนักตามวันที่"></canvas></div>
+          </article>
+          <form id="body-form" class="card" novalidate>
+            <h2 id="body-form-title">บันทึกข้อมูลใหม่</h2>
+            <div class="fields">
+              <label class="wide">วันที่วัด
+                <input name="measurement_date" type="date" min="2000-01-01">
+                <small data-error="measurement_date"></small>
+              </label>
+            <label>น้ำหนัก (kg)
+              <input name="weight_kg" type="number" inputmode="decimal" step="any">
+              <small data-error="weight_kg"></small>
+            </label>
+            <label>ไขมันในร่างกาย % (ไม่บังคับ)
+              <input name="body_fat_pct" type="number" inputmode="decimal" step="any">
+              <small data-error="body_fat_pct"></small>
+            </label>
+            <label>รอบเอว (cm)
+              <input name="waist_cm" type="number" inputmode="decimal" step="any">
+              <small data-error="waist_cm"></small>
+            </label>
+            <label>รอบอก (cm)
+              <input name="chest_cm" type="number" inputmode="decimal" step="any">
+              <small data-error="chest_cm"></small>
+            </label>
+            <label>รอบแขน (cm)
+              <input name="arm_cm" type="number" inputmode="decimal" step="any">
+              <small data-error="arm_cm"></small>
+            </label>
+            <label>รอบต้นขา (cm)
+              <input name="thigh_cm" type="number" inputmode="decimal" step="any">
+              <small data-error="thigh_cm"></small>
+            </label>
+              <label class="wide">บันทึกเพิ่มเติม
+                <input name="notes" maxlength="500">
+                <small data-error="notes"></small>
+              </label>
+            </div>
+            <p class="form-message" role="status"></p>
+            <button class="primary" type="submit">บันทึก</button>
+            <button type="button" id="body-cancel" hidden>ยกเลิกการแก้ไข</button>
+          </form>
+        </div>
+        <article class="card history">
+          <h2>ประวัติ</h2>
+          <ul id="body-list" class="list"></ul>
+        </article>
+      </section>
+
+      <section id="analytics-page" hidden>
+        <div class="toolbar" role="group" aria-label="ช่วงเวลา">
+          <button type="button" data-range="7">7 วัน</button>
+          <button type="button" data-range="30">30 วัน</button>
+          <button type="button" data-range="90">90 วัน</button>
+          <button type="button" data-range="custom">กำหนดเอง</button>
+        </div>
+        <form id="range-form" class="card range" novalidate hidden>
+          <label>จาก<input type="date" name="from" min="2000-01-01"></label>
+          <label>ถึง<input type="date" name="to" min="2000-01-01"></label>
+          <button class="primary" type="submit">ดูข้อมูล</button>
+          <p class="form-message" role="alert"></p>
+        </form>
+        <div id="analytics-body" hidden>
+          <p id="range-label" class="muted"></p>
+          <dl id="averages" class="tiles"></dl>
+          <div class="grid">
+            <article class="card span">
+              <h2>พลังงานรายวัน</h2>
+              <div class="chart"><canvas id="calorie-chart" role="img" aria-label="กราฟแคลอรี่รายวันเทียบเป้าหมาย"></canvas></div>
+            </article>
+            <article class="card span">
+              <div class="meal-head">
+                <h2 class="grow">สรุปแคลอรี่</h2>
+                <button type="button" data-period="weeks">รายสัปดาห์</button>
+                <button type="button" data-period="months">รายเดือน</button>
+              </div>
+              <div class="chart small"><canvas id="period-chart" role="img" aria-label="กราฟแคลอรี่เฉลี่ยต่อวันของแต่ละช่วง"></canvas></div>
+              <div class="table-wrap"><table id="period-table"></table></div>
+            </article>
+            <article class="card">
+              <h2>น้ำหนัก</h2>
+              <p id="weight-change" class="muted"></p>
+              <div class="chart"><canvas id="analytics-weight" role="img" aria-label="กราฟน้ำหนักในช่วงที่เลือก"></canvas></div>
+            </article>
+            <article class="card">
+              <h2>น้ำดื่ม</h2>
+              <p id="water-average" class="muted"></p>
+              <div class="chart"><canvas id="analytics-water" role="img" aria-label="กราฟน้ำดื่มรายวันเทียบเป้าหมาย"></canvas></div>
+            </article>
+            <article class="card span">
+              <h2>ประวัติรายวัน</h2>
+              <div class="table-wrap scroll"><table id="history-table"></table></div>
+            </article>
+          </div>
+
+          <h2 class="section-title">การออกกำลังกาย</h2>
+          <p id="workout-empty" class="muted" hidden>ไม่มีการซ้อมในช่วงนี้ บันทึกได้ที่หน้า Workout Planner</p>
+          <div id="workout-stats">
+            <dl id="workout-tiles" class="tiles"></dl>
+            <div class="grid">
+              <article class="card span">
+                <div class="meal-head">
+                  <h2 class="grow">ความสม่ำเสมอรายสัปดาห์</h2>
+                  <button type="button" data-wmetric="sessions">ครั้งที่ซ้อม</button>
+                  <button type="button" data-wmetric="volume_kg">วอลุ่ม</button>
+                </div>
+                <div class="chart small"><canvas id="workout-weekly" role="img" aria-label="กราฟการซ้อมรายสัปดาห์"></canvas></div>
+              </article>
+              <article class="card">
+                <h2>กล้ามเนื้อที่ฝึก (เซ็ต)</h2>
+                <div class="chart"><canvas id="workout-muscles" role="img" aria-label="กราฟจำนวนเซ็ตแยกตามกลุ่มกล้ามเนื้อ"></canvas></div>
+              </article>
+              <article class="card">
+                <div class="meal-head">
+                  <h2 class="grow">พัฒนาการรายท่า</h2>
+                </div>
+                <select id="progress-exercise" aria-label="เลือกท่า"></select>
+                <div class="toolbar">
+                  <button type="button" data-pmetric="estimated_1rm_kg">1RM โดยประมาณ</button>
+                  <button type="button" data-pmetric="max_weight_kg">น้ำหนักสูงสุด</button>
+                  <button type="button" data-pmetric="volume_kg">วอลุ่ม</button>
+                </div>
+                <p id="progress-note" class="muted"></p>
+                <div class="chart"><canvas id="workout-progress" role="img" aria-label="กราฟพัฒนาการของท่าที่เลือก"></canvas></div>
+              </article>
+              <article class="card span">
+                <h2>ท่าที่ซ้อมบ่อย</h2>
+                <div class="table-wrap scroll"><table id="workout-exercises"></table></div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="workout-page" hidden>
+        <div class="toolbar tabs-row" role="tablist" aria-label="Workout">
+          <button type="button" data-wtab="log">บันทึกการซ้อม</button>
+          <button type="button" data-wtab="plans">แผนซ้อม</button>
+          <button type="button" data-wtab="library">ท่าออกกำลังกาย</button>
+          <button type="button" data-wtab="history">ประวัติและสถิติ</button>
+        </div>
+        <div id="rest-timer" class="rest-timer" role="timer" aria-live="off" hidden>
+          <strong id="rest-left">0:00</strong>
+          <span class="muted">พัก</span>
+          <button type="button" id="rest-add">+30 วิ</button>
+          <button type="button" id="rest-stop">หยุด</button>
+        </div>
+        <div id="wtab-log"></div>
+        <div id="wtab-plans" hidden></div>
+        <div id="wtab-library" hidden></div>
+        <div id="wtab-history" hidden></div>
+      </section>
+
+      <section id="members-page" class="settings" hidden>
+        <article class="card">
+          <h2>สมาชิกทั้งหมด</h2>
+          <ul id="members-list" class="list"></ul>
+          <p class="muted note">ปิดใช้งานแล้วสมาชิกจะเข้าระบบไม่ได้ แต่ข้อมูลยังอยู่ ผู้ดูแลไม่เห็นข้อมูลอาหารและสุขภาพของสมาชิก</p>
+        </article>
+        <form id="member-form" class="card" novalidate autocomplete="off">
+          <h2>เพิ่มสมาชิก</h2>
+          <label>ชื่อที่แสดง (ไม่บังคับ)
+            <input name="full_name" maxlength="100" autocomplete="off">
+            <small data-error="full_name"></small>
+          </label>
+          <label>ชื่อผู้ใช้ (a-z, 0-9, _ หรือ .)
+            <input name="username" maxlength="30" autocapitalize="none" autocomplete="off">
+            <small data-error="username"></small>
+          </label>
+          <label>อีเมล
+            <input name="email" type="email" maxlength="191" autocomplete="off">
+            <small data-error="email"></small>
+          </label>
+          <label>รหัสผ่านเริ่มต้น (อย่างน้อย 10 ตัว)
+            <input name="password" type="password" autocomplete="new-password">
+            <small data-error="password"></small>
+          </label>
+          <p class="muted note">แจ้งรหัสให้สมาชิก ระบบจะบังคับให้ตั้งรหัสใหม่เองเมื่อเข้าใช้ครั้งแรก</p>
+          <p class="form-message" role="status"></p>
+          <button class="primary" type="submit">เพิ่มสมาชิก</button>
+        </form>
+      </section>
+
+      <section id="settings-page" class="settings" hidden>
+        <form id="profile-form" class="card" novalidate>
+          <h2>โปรไฟล์</h2>
+          <div class="fields">
+            <label class="wide">ชื่อ-นามสกุล
+              <input name="full_name" maxlength="100" autocomplete="name">
+              <small data-error="full_name"></small>
+            </label>
+            <label>เพศ (ใช้ในสูตรคำนวณ)
+              <select name="gender">
+                <option value="">ไม่ระบุ</option>
+                <option value="male">ชาย</option>
+                <option value="female">หญิง</option>
+              </select>
+              <small data-error="gender"></small>
+            </label>
+            <label>วันเกิด
+              <input name="date_of_birth" type="date" min="1900-01-01">
+              <small data-error="date_of_birth"></small>
+            </label>
+            <label>ส่วนสูง (ซม.)
+              <input name="height_cm" type="number" inputmode="decimal" step="0.1">
+              <small data-error="height_cm"></small>
+            </label>
+            <label>น้ำหนักปัจจุบัน (กก.)
+              <input name="current_weight_kg" type="number" inputmode="decimal" step="0.1">
+              <small data-error="current_weight_kg"></small>
+            </label>
+            <label>น้ำหนักเป้าหมาย (กก.)
+              <input name="target_weight_kg" type="number" inputmode="decimal" step="0.1">
+              <small data-error="target_weight_kg"></small>
+            </label>
+            <label>ระดับกิจกรรม
+              <select name="activity_level">
+                <option value="">ไม่ระบุ</option>
+                <option value="sedentary">นั่งเป็นส่วนใหญ่</option>
+                <option value="light">ออกกำลังกายเบา 1-3 วัน/สัปดาห์</option>
+                <option value="moderate">ปานกลาง 3-5 วัน/สัปดาห์</option>
+                <option value="active">หนัก 6-7 วัน/สัปดาห์</option>
+                <option value="very_active">หนักมาก / ใช้แรงงาน</option>
+              </select>
+              <small data-error="activity_level"></small>
+            </label>
+            <label class="wide">เป้าหมาย
+              <select name="fitness_goal">
+                <option value="">ไม่ระบุ</option>
+                <option value="lose_weight">ลดน้ำหนัก</option>
+                <option value="maintain_weight">รักษาน้ำหนัก</option>
+                <option value="gain_weight">เพิ่มน้ำหนัก</option>
+                <option value="build_muscle">สร้างกล้ามเนื้อ</option>
+              </select>
+              <small data-error="fitness_goal"></small>
+            </label>
+          </div>
+          <p class="form-message" role="status"></p>
+          <button class="primary" type="submit">บันทึกโปรไฟล์</button>
+        </form>
+
+        <form id="password-form" class="card" novalidate>
+          <h2>เปลี่ยนรหัสผ่าน</h2>
+          <p id="password-notice" class="form-message" hidden>ผู้ดูแลตั้งรหัสผ่านชั่วคราวให้คุณ กรุณาตั้งรหัสใหม่ก่อนใช้งาน</p>
+          <label>รหัสผ่านปัจจุบัน
+            <input name="currentPassword" type="password" autocomplete="current-password">
+            <small data-error="currentPassword"></small>
+          </label>
+          <label>รหัสผ่านใหม่ (อย่างน้อย 10 ตัว)
+            <input name="newPassword" type="password" autocomplete="new-password">
+            <small data-error="newPassword"></small>
+          </label>
+          <p class="muted note">เปลี่ยนแล้วอุปกรณ์อื่นจะถูกออกจากระบบ</p>
+          <p class="form-message" role="status"></p>
+          <button class="primary" type="submit">เปลี่ยนรหัสผ่าน</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== เพิ่ม / แก้รายการที่กิน ===== -->
+  <dialog id="log-dialog" aria-labelledby="log-title">
+    <form id="log-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="log-title">เพิ่มรายการ</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+
+      <div id="log-tabs" class="tabs">
+        <button type="button" data-mode="search">จากฐานข้อมูล</button>
+        <button type="button" data-mode="manual">กรอกเอง</button>
+      </div>
+
+      <div id="log-search" class="stack">
+        <input type="search" id="log-query" placeholder="พิมพ์ชื่ออาหาร" aria-label="ค้นหาอาหาร" maxlength="150">
+        <ul id="log-results" class="list results"></ul>
+        <small data-error="food_item_id"></small>
+      </div>
+
+      <div id="log-manual" class="stack" hidden>
+        <div class="fields">
+        <label class="wide">ชื่ออาหาร
+          <input name="food_name" maxlength="150">
+          <small data-error="food_name"></small>
+        </label>
+        <label>หนึ่งหน่วยบริโภค
+          <input name="serving_size" type="number" inputmode="decimal" step="any" value="1">
+          <small data-error="serving_size"></small>
+        </label>
+        <label>หน่วย
+          <input name="serving_unit" maxlength="20" placeholder="จาน, g, ml">
+          <small data-error="serving_unit"></small>
+        </label>
+        <label class="wide">พลังงานต่อหน่วยบริโภค (kcal)
+          <input name="calories_kcal" type="number" inputmode="decimal" step="any">
+          <small data-error="calories_kcal"></small>
+        </label>
+        <label class="third">โปรตีน (g)
+          <input name="protein_g" type="number" inputmode="decimal" step="any">
+          <small data-error="protein_g"></small>
+        </label>
+        <label class="third">คาร์บ (g)
+          <input name="carbs_g" type="number" inputmode="decimal" step="any">
+          <small data-error="carbs_g"></small>
+        </label>
+        <label class="third">ไขมัน (g)
+          <input name="fat_g" type="number" inputmode="decimal" step="any">
+          <small data-error="fat_g"></small>
+        </label>
+      </div>
+        <label class="check"><input type="checkbox" name="save_to_my_foods"> บันทึกไว้ใน "อาหารของฉัน" ด้วย</label>
+      </div>
+
+      <p id="log-chosen" class="chosen" hidden></p>
+
+      <div class="fields">
+        <label>ปริมาณที่กิน <span id="log-unit" class="muted"></span>
+          <input name="quantity" type="number" inputmode="decimal" step="any">
+          <small data-error="quantity"></small>
+        </label>
+        <label>มื้อ
+            <select name="meal_type">
+              <option value="breakfast">มื้อเช้า</option>
+              <option value="lunch">มื้อกลางวัน</option>
+              <option value="dinner">มื้อเย็น</option>
+              <option value="snack">ของว่าง</option>
+            </select>
+            <small data-error="meal_type"></small>
+          </label>
+        <label class="wide">วันที่
+          <input name="log_date" type="date" min="2000-01-01">
+          <small data-error="log_date"></small>
+        </label>
+      </div>
+      <p id="log-preview" class="preview" aria-live="polite"></p>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <!-- ===== เลือกท่าออกกำลังกาย ===== -->
+  <dialog id="picker-dialog" aria-labelledby="picker-title">
+    <div class="stack">
+      <div class="dialog-head">
+        <h2 id="picker-title">เลือกท่า</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <input type="search" id="picker-query" placeholder="ค้นหาท่า" aria-label="ค้นหาท่า" maxlength="100">
+      <select id="picker-muscle" aria-label="กลุ่มกล้ามเนื้อ"></select>
+      <ul id="picker-results" class="list results"></ul>
+    </div>
+  </dialog>
+
+  <!-- ===== เพิ่ม / แก้ท่าของฉัน ===== -->
+  <dialog id="exercise-dialog" aria-labelledby="exercise-title">
+    <form id="exercise-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="exercise-title">เพิ่มท่า</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <label>ชื่อท่า
+        <input name="name" maxlength="150">
+        <small data-error="name"></small>
+      </label>
+      <label>กลุ่มกล้ามเนื้อ
+        <select name="muscle_group"></select>
+        <small data-error="muscle_group"></small>
+      </label>
+      <label>อุปกรณ์ (ไม่บังคับ)
+        <input name="equipment" maxlength="40" placeholder="เช่น ดัมเบล">
+        <small data-error="equipment"></small>
+      </label>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <!-- ===== ผู้ดูแล: ตั้งรหัสผ่านใหม่ให้สมาชิก ===== -->
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <form id="reset-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="reset-title">ตั้งรหัสผ่านใหม่</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <label>รหัสผ่านใหม่ (อย่างน้อย 10 ตัว)
+        <input name="password" type="password" autocomplete="new-password">
+        <small data-error="password"></small>
+      </label>
+      <p class="muted note">สมาชิกจะถูกออกจากระบบทุกอุปกรณ์</p>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึกรหัสผ่าน</button>
+    </form>
+  </dialog>
+
+  <!-- ===== เพิ่ม / แก้อาหารของฉัน ===== -->
+  <dialog id="food-dialog" aria-labelledby="food-title">
+    <form id="food-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="food-title">เพิ่มอาหาร</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <div class="fields">
+        <label class="wide">ชื่ออาหาร
+          <input name="name" maxlength="150">
+          <small data-error="name"></small>
+        </label>
+        <label>หนึ่งหน่วยบริโภค
+          <input name="serving_size" type="number" inputmode="decimal" step="any" value="1">
+          <small data-error="serving_size"></small>
+        </label>
+        <label>หน่วย
+          <input name="serving_unit" maxlength="20" placeholder="จาน, g, ml">
+          <small data-error="serving_unit"></small>
+        </label>
+        <label class="wide">พลังงานต่อหน่วยบริโภค (kcal)
+          <input name="calories_kcal" type="number" inputmode="decimal" step="any">
+          <small data-error="calories_kcal"></small>
+        </label>
+        <label class="third">โปรตีน (g)
+          <input name="protein_g" type="number" inputmode="decimal" step="any">
+          <small data-error="protein_g"></small>
+        </label>
+        <label class="third">คาร์บ (g)
+          <input name="carbs_g" type="number" inputmode="decimal" step="any">
+          <small data-error="carbs_g"></small>
+        </label>
+        <label class="third">ไขมัน (g)
+          <input name="fat_g" type="number" inputmode="decimal" step="any">
+          <small data-error="fat_g"></small>
+        </label>
+      </div>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <script src="/vendor/lucide.js"></script>
+  <script src="/vendor/chart.js"></script>
+  <script src="/js/app.js" type="module"></script>
+</body>
+</html>
