@@ -117,6 +117,9 @@ nav a {
 nav a:hover { background: var(--raised); color: var(--text); }
 nav a[aria-current="page"] { background: var(--raised); color: var(--accent); }
 
+.nav-label { margin: 14px 10px 4px; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.nav-label:first-child { margin-top: 0; }
+
 .account { margin-top: auto; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 14px; }
 .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .who > span:last-child { display: flex; flex-direction: column; min-width: 0; }
@@ -236,6 +239,31 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
 td button { min-height: 32px; padding: 2px 0; background: none; border: 0; color: var(--accent); }
 
+/* ---------- Finance ---------- */
+.tabs.three { grid-template-columns: repeat(3, 1fr); flex: 1 1 260px; }
+.tabs.four { grid-template-columns: repeat(2, 1fr); }
+.tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiles dd.neg, .amount.neg { color: var(--danger); }
+.tiles dd.pos, .amount.pos { color: var(--accent); }
+.amount { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.amount.flat { color: var(--text); }
+.cat-form { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.cat-form input { flex: 1; min-width: 160px; }
+.cat-form select { width: auto; }
+.cat-form small, .cat-form .form-message { flex-basis: 100%; }
+.cat-form small:empty { display: none; }
+.list .cat-row { flex-wrap: wrap; }
+.cat-row .track { flex-basis: 100%; height: 6px; }
+.debt-card { display: flex; flex-direction: column; gap: 10px; }
+.debt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.debt-head strong { font-size: 1.1rem; }
+.debt-nums { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: .9rem; }
+.debt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.debt-actions button { min-height: 40px; }
+.badge.danger { border-color: var(--danger); color: var(--danger); }
+.debt-card details summary { cursor: pointer; color: var(--muted); font-size: .9rem; min-height: 32px; }
+.debt-card details .list { margin-top: 6px; }
+
 /* ---------- Dialog ---------- */
 dialog {
   width: min(520px, calc(100% - 24px));
@@ -300,6 +328,7 @@ label.check input { width: 20px; min-height: 20px; }
 @media (max-width: 800px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles.three { grid-template-columns: minmax(0, 1fr); }
   .topbar {
     position: sticky;
     top: 0;

@@ -114,3 +114,23 @@ erDiagram
 เพิ่มตาราง `exercises`, `workout_plans → workout_days → workout_exercises`,
 `workout_logs → workout_sets` โดยผูก `users.id` และใช้ `log_date` แบบเดียวกัน Dashboard จึงดึงตามวันได้
 โดยไม่ต้องแก้ตารางเดิม และไม่หักแคลอรี่ออกกำลังกายจากอาหารอัตโนมัติ
+
+
+## Personal Finance
+| Endpoint | หน้าที่ |
+|---|---|
+| `GET/POST /api/finance/categories`, `PUT/DELETE /api/finance/categories/:id` | หมวดหมู่ (สร้างชุดเริ่มต้นให้เมื่อเรียกครั้งแรก) |
+| `GET/POST /api/finance/transactions`, `PUT/DELETE /api/finance/transactions/:id` | รายการ `income` `expense` `saving` `withdraw` (`?from=&to=&kind=&category_id=`) |
+| `GET /api/finance/summary?period=day\|week\|month&date=` | ยอดรวม แยกหมวด รายวัน และเงินคงเหลือ/เงินเก็บสะสม ณ สิ้นช่วง |
+| `GET/POST /api/finance/debts`, `PUT/DELETE /api/finance/debts/:id` | หนี้ (รวมประวัติชำระและสรุปในคำตอบเดียว) |
+| `POST /api/finance/debts/:id/payments`, `DELETE /api/finance/debt-payments/:id` | ชำระหนี้ |
+
+ตาราง: `finance_categories`, `finance_transactions`, `finance_debts`, `finance_debt_payments` (migration 004)
+
+การตัดสินใจ
+- **เงินเป็น `DECIMAL(12,2)`** validator ปฏิเสธทศนิยมเกิน 2 ตำแหน่ง ไม่ปัดเศษเงียบๆ; ผลรวมคิดเป็นสตางค์เพื่อกัน floating point
+- **เงินคงเหลือไม่เก็บเป็นคอลัมน์** คำนวณจากรายการทั้งหมดเสมอ จึงไม่มีทางไม่ตรงกับประวัติ
+- **ลบหมวดที่มีรายการ** ถูกกันที่ service (ล็อกแถวหมวดก่อนนับ) ส่วน FK เป็น `SET NULL` เพื่อให้ลบทั้งบัญชีผู้ใช้ได้
+- **ชำระหนี้** ทำใน transaction เดียว ล็อกแถวหนี้ (`FOR UPDATE`) ก่อนเทียบยอดคงเหลือ จ่ายพร้อมกันหลายคำขอก็ไม่เกินยอด
+- **รายการที่มาจากการชำระหนี้** แก้/ลบตรงๆ ไม่ได้ (409) ต้องไปจัดการที่หน้าหนี้สิน
+- **ไม่ตัดรายการวันอนาคต** วันที่รายการต้องไม่เกินวันนี้ (เหมือน Fitness) แต่วันครบกำหนดหนี้ตั้งล่วงหน้าได้

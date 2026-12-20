@@ -10,6 +10,7 @@ const body = require('../controllers/bodyController');
 const analytics = require('../controllers/analyticsController');
 const admin = require('../controllers/adminController');
 const workout = require('../controllers/workoutController');
+const finance = require('../controllers/financeController');
 const { createSessionMiddleware } = require('../config/session');
 const { requireAuth, requireAdmin, requireRegistrationOpen } = require('../middleware/auth');
 const { verifyCsrf } = require('../middleware/csrf');
@@ -86,6 +87,23 @@ router.post('/workouts', workout.createSession);
 router.get('/workouts/:id', workout.getSession);
 router.put('/workouts/:id', workout.updateSession);
 router.delete('/workouts/:id', workout.removeSession);
+
+// ---------- Personal Finance ----------
+router.get('/finance/categories', finance.listCategories);
+router.post('/finance/categories', finance.createCategory);
+router.put('/finance/categories/:id', finance.renameCategory);
+router.delete('/finance/categories/:id', finance.removeCategory);
+router.get('/finance/transactions', finance.listTransactions);
+router.post('/finance/transactions', finance.createTransaction);
+router.put('/finance/transactions/:id', finance.updateTransaction);
+router.delete('/finance/transactions/:id', finance.removeTransaction);
+router.get('/finance/summary', finance.summary);
+router.get('/finance/debts', finance.listDebts);
+router.post('/finance/debts', finance.createDebt);
+router.put('/finance/debts/:id', finance.updateDebt);
+router.delete('/finance/debts/:id', finance.removeDebt);
+router.post('/finance/debts/:id/payments', finance.addPayment);
+router.delete('/finance/debt-payments/:id', finance.removePayment);
 
 // ---------- ผู้ดูแลระบบ: จัดการบัญชีเท่านั้น ไม่มีทางอ่านข้อมูลสุขภาพของคนอื่น ----------
 router.use('/admin', requireAdmin);

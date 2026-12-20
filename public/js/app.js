@@ -10,6 +10,9 @@ import { showBody } from './pages/body.js';
 import { showAnalytics } from './pages/analytics.js';
 import { showMembers } from './pages/members.js';
 import { showWorkout } from './pages/workout.js';
+import { showFinance } from './pages/finance.js';
+import { showTransactions } from './pages/finance-tx.js';
+import { showDebts } from './pages/finance-debts.js';
 
 // [ชื่อหน้า, section ที่แสดง, ฟังก์ชันโหลดข้อมูล, ข้อความเมื่อยังไม่เปิดใช้]
 const PAGES = {
@@ -21,10 +24,13 @@ const PAGES = {
   body: ['Body Tracking', 'body-page', showBody],
   analytics: ['Analytics', 'analytics-page', () => showAnalytics(openDay)],
   workout: ['Workout Planner', 'workout-page', () => showWorkout(selectedDate)],
+  finance: ['ภาพรวมการเงิน', 'finance-page', () => showFinance(selectedDate)],
+  'finance-transactions': ['รายรับ-รายจ่าย', 'finance-transactions-page', showTransactions],
+  'finance-debts': ['หนี้สิน', 'finance-debts-page', showDebts],
   settings: ['Settings', 'settings-page'],
   members: ['Members', 'members-page', () => showMembers(user.id)],
 };
-const DATED = new Set(['dashboard', 'food-diary', 'water', 'workout']);
+const DATED = new Set(['dashboard', 'food-diary', 'water', 'workout', 'finance']);
 
 let user;
 let selectedDate = today();

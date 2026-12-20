@@ -64,6 +64,7 @@
     <aside id="sidebar" class="sidebar">
       <p class="brand">Smart <span>Fitness</span></p>
       <nav aria-label="เมนูหลัก">
+        <p class="nav-label">Fitness</p>
         <a href="#dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</a>
         <a href="#nutrition"><i data-lucide="apple"></i>Nutrition</a>
         <a href="#food-diary"><i data-lucide="book-open"></i>Food Diary</a>
@@ -72,6 +73,11 @@
         <a href="#body"><i data-lucide="ruler"></i>Body Tracking</a>
         <a href="#analytics"><i data-lucide="chart-column"></i>Analytics</a>
         <a href="#workout"><i data-lucide="dumbbell"></i>Workout Planner</a>
+        <p class="nav-label">Finance</p>
+        <a href="#finance"><i data-lucide="wallet"></i>ภาพรวมการเงิน</a>
+        <a href="#finance-transactions"><i data-lucide="receipt-text"></i>รายรับ-รายจ่าย</a>
+        <a href="#finance-debts"><i data-lucide="hand-coins"></i>หนี้สิน</a>
+        <p class="nav-label">ระบบ</p>
         <a href="#settings"><i data-lucide="settings"></i>Settings</a>
         <a href="#members" id="members-link" hidden><i data-lucide="users"></i>Members</a>
       </nav>
@@ -347,6 +353,94 @@
         <div id="wtab-plans" hidden></div>
         <div id="wtab-library" hidden></div>
         <div id="wtab-history" hidden></div>
+      </section>
+
+      <!-- ===== Personal Finance ===== -->
+      <section id="finance-page" hidden>
+        <div class="toolbar">
+          <div id="fin-period" class="tabs three" role="group" aria-label="ช่วงเวลา">
+            <button type="button" data-span="day">รายวัน</button>
+            <button type="button" data-span="week">รายสัปดาห์</button>
+            <button type="button" data-span="month">รายเดือน</button>
+          </div>
+          <button type="button" class="primary" id="fin-add"><i data-lucide="plus"></i>เพิ่มรายการ</button>
+        </div>
+        <p id="fin-range" class="muted"></p>
+        <dl id="fin-tiles" class="tiles"></dl>
+        <div class="grid">
+          <article class="card">
+            <h2>เงินของฉัน</h2>
+            <div id="fin-position"></div>
+          </article>
+          <article class="card">
+            <h2>หนี้ที่ต้องจับตา</h2>
+            <ul id="fin-due" class="list"></ul>
+            <a class="text-link" href="#finance-debts">ดูหนี้ทั้งหมด</a>
+          </article>
+          <article class="card">
+            <h2>รายจ่ายตามหมวด</h2>
+            <ul id="fin-expense-cats" class="list"></ul>
+          </article>
+          <article class="card">
+            <h2>รายรับตามหมวด</h2>
+            <ul id="fin-income-cats" class="list"></ul>
+          </article>
+          <article id="fin-chart-card" class="card span">
+            <h2>รายจ่ายรายวัน</h2>
+            <div class="chart"><canvas id="fin-chart" role="img" aria-label="กราฟรายจ่ายรายวัน"></canvas></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="finance-transactions-page" hidden>
+        <div class="toolbar">
+          <div class="date-bar">
+            <button type="button" class="icon" id="ftx-prev" aria-label="เดือนก่อนหน้า"><i data-lucide="chevron-left"></i></button>
+            <strong id="ftx-month" aria-live="polite"></strong>
+            <button type="button" class="icon" id="ftx-next" aria-label="เดือนถัดไป"><i data-lucide="chevron-right"></i></button>
+          </div>
+          <select id="ftx-kind" aria-label="ประเภท">
+            <option value="">ทุกประเภท</option>
+            <option value="income">รายรับ</option>
+            <option value="expense">รายจ่าย</option>
+            <option value="saving">ออมเงิน</option>
+            <option value="withdraw">ถอนเงินเก็บ</option>
+          </select>
+          <select id="ftx-category" aria-label="หมวดหมู่"></select>
+          <button type="button" class="primary" id="ftx-new"><i data-lucide="plus"></i>เพิ่มรายการ</button>
+        </div>
+        <dl id="ftx-totals" class="tiles three"></dl>
+        <ul id="ftx-list" class="card list"></ul>
+        <p id="ftx-note" class="muted note"></p>
+
+        <h2 class="section-title">หมวดหมู่</h2>
+        <div class="grid">
+          <article class="card"><h2>รายรับ</h2><ul id="cat-income" class="list"></ul></article>
+          <article class="card"><h2>รายจ่าย</h2><ul id="cat-expense" class="list"></ul></article>
+        </div>
+        <form id="cat-form" class="card cat-form" novalidate>
+          <select name="kind" aria-label="ประเภทหมวด">
+            <option value="expense">รายจ่าย</option>
+            <option value="income">รายรับ</option>
+          </select>
+          <input name="name" maxlength="50" placeholder="ชื่อหมวดใหม่" aria-label="ชื่อหมวดใหม่">
+          <button type="submit">เพิ่มหมวด</button>
+          <small data-error="name"></small>
+          <p class="form-message" role="alert"></p>
+        </form>
+      </section>
+
+      <section id="finance-debts-page" hidden>
+        <dl id="debt-tiles" class="tiles"></dl>
+        <div class="toolbar">
+          <select id="debt-filter" aria-label="ตัวกรอง">
+            <option value="open">ยังไม่ครบ</option>
+            <option value="paid">ชำระครบแล้ว</option>
+            <option value="all">ทั้งหมด</option>
+          </select>
+          <button type="button" class="primary" id="debt-new"><i data-lucide="plus"></i>เพิ่มหนี้</button>
+        </div>
+        <div id="debt-list" class="stack"></div>
       </section>
 
       <section id="members-page" class="settings" hidden>
@@ -627,6 +721,105 @@
           <small data-error="fat_g"></small>
         </label>
       </div>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <!-- ===== Personal Finance: เพิ่ม/แก้รายการ ===== -->
+  <dialog id="tx-dialog" aria-labelledby="tx-title">
+    <form id="tx-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="tx-title">เพิ่มรายการ</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <div id="tx-kinds" class="tabs four" role="group" aria-label="ประเภทรายการ">
+        <button type="button" data-kind="expense">รายจ่าย</button>
+        <button type="button" data-kind="income">รายรับ</button>
+        <button type="button" data-kind="saving">ออมเงิน</button>
+        <button type="button" data-kind="withdraw">ถอนเงินเก็บ</button>
+      </div>
+      <p id="tx-hint" class="muted note"></p>
+      <label>จำนวนเงิน (บาท)
+        <input name="amount" type="number" inputmode="decimal" step="0.01" min="0">
+        <small data-error="amount"></small>
+      </label>
+      <label id="tx-category-label">หมวดหมู่
+        <select name="category_id"></select>
+        <small data-error="category_id"></small>
+      </label>
+      <label>วันที่
+        <input name="tx_date" type="date" min="2000-01-01">
+        <small data-error="tx_date"></small>
+      </label>
+      <label>บันทึกเพิ่มเติม (ไม่บังคับ)
+        <input name="note" maxlength="200">
+        <small data-error="note"></small>
+      </label>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <!-- ===== Personal Finance: เพิ่ม/แก้หนี้ ===== -->
+  <dialog id="debt-dialog" aria-labelledby="debt-title">
+    <form id="debt-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="debt-title">เพิ่มหนี้</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <label>ประเภท
+        <select name="direction">
+          <option value="owe">ฉันเป็นหนี้เขา (ต้องจ่าย)</option>
+          <option value="lent">เขาเป็นหนี้ฉัน (ให้ยืม)</option>
+        </select>
+        <small data-error="direction"></small>
+      </label>
+      <label>ชื่อเจ้าหนี้/ลูกหนี้
+        <input name="party" maxlength="100">
+        <small data-error="party"></small>
+      </label>
+      <label>ยอดหนี้ (บาท)
+        <input name="principal" type="number" inputmode="decimal" step="0.01" min="0">
+        <small data-error="principal"></small>
+      </label>
+      <label>วันครบกำหนด (ไม่บังคับ)
+        <input name="due_date" type="date">
+        <small data-error="due_date"></small>
+      </label>
+      <label>บันทึกเพิ่มเติม (ไม่บังคับ)
+        <input name="note" maxlength="500">
+        <small data-error="note"></small>
+      </label>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <!-- ===== Personal Finance: ชำระหนี้ ===== -->
+  <dialog id="pay-dialog" aria-labelledby="pay-title">
+    <form id="pay-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="pay-title">ชำระหนี้</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <p id="pay-info" class="muted"></p>
+      <label>จำนวนเงิน (บาท)
+        <input name="amount" type="number" inputmode="decimal" step="0.01" min="0">
+        <small data-error="amount"></small>
+      </label>
+      <label>วันที่
+        <input name="pay_date" type="date" min="2000-01-01">
+        <small data-error="pay_date"></small>
+      </label>
+      <label>บันทึกเพิ่มเติม (ไม่บังคับ)
+        <input name="note" maxlength="200">
+        <small data-error="note"></small>
+      </label>
+      <label class="check">
+        <input name="record_transaction" type="checkbox" checked>
+        <span id="pay-record-label"></span>
+      </label>
       <p class="form-message" role="alert"></p>
       <button class="primary" type="submit">บันทึก</button>
     </form>

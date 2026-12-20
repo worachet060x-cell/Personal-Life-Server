@@ -6,6 +6,9 @@ export const MEALS = { breakfast: 'มื้อเช้า', lunch: 'มื้�
 const numberFormat = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 1 });
 export const num = (value) => numberFormat.format(value);
 
+const moneyFormat = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (value) => moneyFormat.format(value);
+
 export const macros = (item) => `โปรตีน ${num(item.protein_g)} · คาร์บ ${num(item.carbs_g)} · ไขมัน ${num(item.fat_g)} g`;
 
 const bangkok = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
