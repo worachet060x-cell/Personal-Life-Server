@@ -117,6 +117,9 @@ nav a {
 nav a:hover { background: var(--raised); color: var(--text); }
 nav a[aria-current="page"] { background: var(--raised); color: var(--accent); }
 
+#module-nav { display: contents; }
+.lead { font-size: 1.15rem; margin: 0 0 14px; }
+.card h2 i { vertical-align: -3px; margin-right: 6px; }
 .nav-label { margin: 14px 10px 4px; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .nav-label:first-child { margin-top: 0; }
 

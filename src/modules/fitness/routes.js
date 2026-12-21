@@ -1,0 +1,55 @@
+// Fitness: อาหาร โภชนาการ น้ำ ร่างกาย การซ้อม และสถิติ
+// เรียกหลัง requireAuth แล้ว ทุก route จึงต้อง login โดยอัตโนมัติ
+const foods = require('./controllers/foodController');
+const foodLogs = require('./controllers/foodLogController');
+const nutrition = require('./controllers/nutritionController');
+const water = require('./controllers/waterController');
+const body = require('./controllers/bodyController');
+const analytics = require('./controllers/analyticsController');
+const workout = require('./controllers/workoutController');
+
+module.exports = function registerFitness(router) {
+  router.get('/foods', foods.search);
+  router.post('/foods', foods.create);
+  router.get('/foods/:id', foods.getOne);
+  router.put('/foods/:id', foods.update);
+  router.delete('/foods/:id', foods.remove);
+  router.put('/foods/:id/favorite', foods.addFavorite);
+  router.delete('/foods/:id/favorite', foods.removeFavorite);
+  router.get('/food-logs', foodLogs.list);
+  router.post('/food-logs', foodLogs.create);
+  router.put('/food-logs/:id', foodLogs.update);
+  router.delete('/food-logs/:id', foodLogs.remove);
+  router.get('/nutrition/goals', nutrition.getGoal);
+  router.put('/nutrition/goals', nutrition.saveGoal);
+  router.post('/nutrition/goals/recommended', nutrition.applyRecommended);
+  router.put('/nutrition/water-goal', nutrition.saveWaterGoal);
+  router.get('/analytics/summary', analytics.summary);
+  router.get('/analytics/workouts', analytics.workouts);
+  router.get('/analytics/workouts/exercises/:id', analytics.exerciseProgress);
+  router.get('/analytics/weekly', analytics.weekly);
+  router.get('/analytics/monthly', analytics.monthly);
+  router.get('/water-logs', water.list);
+  router.post('/water-logs', water.create);
+  router.put('/water-logs/:id', water.update);
+  router.delete('/water-logs/:id', water.remove);
+  router.get('/body-metrics', body.list);
+  router.post('/body-metrics', body.create);
+  router.put('/body-metrics/:id', body.update);
+  router.delete('/body-metrics/:id', body.remove);
+  router.get('/dashboard', nutrition.getDashboard);
+  router.get('/exercises', workout.listExercises);
+  router.post('/exercises', workout.createExercise);
+  router.put('/exercises/:id', workout.updateExercise);
+  router.delete('/exercises/:id', workout.removeExercise);
+  router.get('/workout-plans', workout.listPlans);
+  router.post('/workout-plans', workout.createPlan);
+  router.put('/workout-plans/:id', workout.updatePlan);
+  router.delete('/workout-plans/:id', workout.removePlan);
+  router.get('/workouts', workout.listSessions);
+  router.get('/workouts/records', workout.records);
+  router.post('/workouts', workout.createSession);
+  router.get('/workouts/:id', workout.getSession);
+  router.put('/workouts/:id', workout.updateSession);
+  router.delete('/workouts/:id', workout.removeSession);
+};

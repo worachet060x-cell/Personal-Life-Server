@@ -1,14 +1,14 @@
--- Smart Fitness — Database schema (MariaDB 10.4+ จาก XAMPP หรือ MySQL 8.0.16+)
+-- Personal Life Server — Database schema (MariaDB 10.4+ จาก XAMPP หรือ MySQL 8.0.16+)
 -- รันซ้ำได้: ใช้ IF NOT EXISTS และไม่ DROP ข้อมูลเดิม
 -- หมายเหตุ: IF NOT EXISTS จะไม่แก้ตารางที่มีอยู่แล้ว การเปลี่ยนโครงสร้างภายหลังให้ทำเป็น migration
 --
 -- เวลา:  created_at / updated_at / logged_at เป็น TIMESTAMP (เก็บภายในเป็น UTC)
 --        log_date / measurement_date / effective_date เป็น DATE = วันที่ตามปฏิทิน Asia/Bangkok
 
-CREATE DATABASE IF NOT EXISTS `smart_fitness`
+CREATE DATABASE IF NOT EXISTS `personal_life_server`
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-USE `smart_fitness`;
+USE `personal_life_server`;
 
 CREATE TABLE IF NOT EXISTS users (
   id             INT UNSIGNED NOT NULL AUTO_INCREMENT,

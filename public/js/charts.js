@@ -106,3 +106,27 @@ export function lineChart(canvas, { points, target, unit, formatDay }) {
     plugins: target ? [targetLabel(`เป้า ${target.toLocaleString('th-TH')} ${unit}`)] : [],
   });
 }
+
+/** แท่งคู่หลายชุด (เช่น รายรับ vs รายจ่าย) มีคำอธิบายสี และ tooltip แสดงครบทุกชุดของวันนั้น
+ *  series: [{ label, values, color }] โดย color เป็นชื่อตัวแปร CSS เช่น '--accent' */
+export function groupedBarChart(canvas, { labels, series, unit }) {
+  const base = options({ unit, beginAtZero: true });
+  draw(canvas, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: series.map((item) => ({
+        label: item.label, data: item.values, backgroundColor: css(item.color), borderRadius: 4, maxBarThickness: 16,
+      })),
+    },
+    options: {
+      ...base,
+      plugins: {
+        legend: { display: true, labels: { color: css('--text'), boxWidth: 12, boxHeight: 12 } },
+        tooltip: {
+          callbacks: { label: (item) => `${item.dataset.label} ${item.parsed.y.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}` },
+        },
+      },
+    },
+  });
+}

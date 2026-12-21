@@ -8,6 +8,12 @@ const FITNESS_GOALS = ['lose_weight', 'maintain_weight', 'gain_weight', 'build_m
 const MIN_PASSWORD_LENGTH = 10;
 const MAX_PASSWORD_BYTES = 72; // bcrypt อ่านแค่ 72 byte แรก (ภาษาไทย 1 ตัว = 3 byte)
 
+/** id จาก URL: ไม่ใช่เลขจำนวนเต็มบวก = 404 */
+function parseId(value) {
+  if (!/^[1-9]\d{0,9}$/.test(value)) throw new HttpError(404, 'ไม่พบข้อมูล');
+  return Number(value);
+}
+
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
 function throwIfInvalid(fields) {
@@ -141,5 +147,5 @@ function parseProfile(body) {
 
 module.exports = {
   parseRegistration, parseLogin, parsePasswordChange, parseProfile, parseNewMember, parsePasswordReset,
-  parseNumber, throwIfInvalid, text,
+  parseNumber, throwIfInvalid, text, parseId,
 };

@@ -1,4 +1,4 @@
-# Smart Fitness — Architecture
+# Personal Life Server — Architecture
 
 ## ภาพรวม
 Express ตัวเดียวเสิร์ฟทั้งหน้าเว็บ (`public/`) และ REST API (`/api`) จึงเป็น origin เดียวกัน
@@ -16,19 +16,42 @@ Browser (HTML/CSS/JS) ──fetch /api──> routes → middleware → controll
 | services | กติกาธุรกิจและ SQL (prepared statements) |
 
 ## โครงสร้างโฟลเดอร์
+แอปแต่ละตัวเป็น **โมดูล** ที่มีโค้ดของตัวเองครบ (backend + frontend) ส่วนที่ใช้ร่วมกัน (บัญชี, session, DB) อยู่นอกโมดูล
+
 ```
-smart-fitness/
-├── database/                schema.sql, migrations/, seeds/
+personal-life-server/
+├── database/                schema.sql, migrations/ (เรียงตามเลข), seeds/
 ├── docs/
-├── public/                  หน้าเว็บ: index.html, css/, js/
+├── public/
+│   ├── index.html           ทุก section/dialog ของทุกแอป
+│   ├── css/
+│   └── js/
+│       ├── app.js           โครงหน้า: login, เมนู, route, หน้าหลัก (อ่านรายการโมดูล)
+│       ├── api.js  ui.js  charts.js   ใช้ร่วมกัน
+│       ├── system/          หน้าระบบ (Members)
+│       └── modules/
+│           ├── fitness/     index.js (ลงทะเบียนหน้า) + แต่ละหน้า
+│           └── finance/
 ├── scripts/                 setup, db:init, db:check, db:seed
 ├── src/
-│   ├── config/              env, database pool
-│   ├── controllers/  services/  routes/  middleware/  stores/  utils/
+│   ├── config/  middleware/  stores/  utils/   ใช้ร่วมกัน (utils: date, httpError, validators)
+│   ├── controllers/  services/                 ส่วนระบบ: auth, profile, admin, health
+│   ├── routes/index.js      auth + ส่วนระบบ แล้วเรียก routes ของแต่ละโมดูลหลัง requireAuth
+│   ├── modules/
+│   │   ├── fitness/         routes.js, controllers/, services/, utils/
+│   │   └── finance/
 │   ├── app.js               ประกอบ Express
 │   └── server.js            เปิด port
 └── tests/
 ```
+
+### เพิ่มแอปใหม่ (เช่น Tasks)
+1. **DB:** เพิ่ม `database/migrations/00N_tasks.sql` (`CREATE TABLE IF NOT EXISTS`, ทุกตารางมี `user_id`)
+2. **Backend:** สร้าง `src/modules/tasks/` มี `routes.js` ที่ export `function (router)` แล้วเพิ่ม 1 บรรทัดใน `src/routes/index.js`
+   — เพราะลงทะเบียนหลัง `requireAuth` ทุก endpoint จึงต้อง login อัตโนมัติ และเทสต์ hardening ครอบคลุมให้เอง
+3. **Frontend:** สร้าง `public/js/modules/tasks/index.js` (ชื่อหน้า, section, ไอคอน, ฟังก์ชันโหลด) ใส่ section ใน `index.html`
+   แล้วเพิ่มโมดูลในรายการ `MODULES` ของ `app.js` เมนูและหน้าหลักถูกสร้างจากรายการนี้
+4. **ทดสอบ:** `tests/tasks.test.js` ครอบคลุมการแยกข้อมูลระหว่างผู้ใช้เสมอ แล้วเพิ่มในสคริปต์ `npm test`
 
 ## ER Diagram
 ```mermaid
@@ -122,10 +145,11 @@ erDiagram
 | `GET/POST /api/finance/categories`, `PUT/DELETE /api/finance/categories/:id` | หมวดหมู่ (สร้างชุดเริ่มต้นให้เมื่อเรียกครั้งแรก) |
 | `GET/POST /api/finance/transactions`, `PUT/DELETE /api/finance/transactions/:id` | รายการ `income` `expense` `saving` `withdraw` (`?from=&to=&kind=&category_id=`) |
 | `GET /api/finance/summary?period=day\|week\|month&date=` | ยอดรวม แยกหมวด รายวัน และเงินคงเหลือ/เงินเก็บสะสม ณ สิ้นช่วง |
+| `GET/POST /api/finance/recurring`, `PUT/DELETE /api/finance/recurring/:id` | รายการประจำ (ลงรายการอัตโนมัติเมื่อถึงรอบ) |
 | `GET/POST /api/finance/debts`, `PUT/DELETE /api/finance/debts/:id` | หนี้ (รวมประวัติชำระและสรุปในคำตอบเดียว) |
 | `POST /api/finance/debts/:id/payments`, `DELETE /api/finance/debt-payments/:id` | ชำระหนี้ |
 
-ตาราง: `finance_categories`, `finance_transactions`, `finance_debts`, `finance_debt_payments` (migration 004)
+ตาราง: `finance_categories`, `finance_transactions`, `finance_debts`, `finance_debt_payments` (migration 004), `finance_recurring` (migration 005)
 
 การตัดสินใจ
 - **เงินเป็น `DECIMAL(12,2)`** validator ปฏิเสธทศนิยมเกิน 2 ตำแหน่ง ไม่ปัดเศษเงียบๆ; ผลรวมคิดเป็นสตางค์เพื่อกัน floating point
@@ -134,3 +158,7 @@ erDiagram
 - **ชำระหนี้** ทำใน transaction เดียว ล็อกแถวหนี้ (`FOR UPDATE`) ก่อนเทียบยอดคงเหลือ จ่ายพร้อมกันหลายคำขอก็ไม่เกินยอด
 - **รายการที่มาจากการชำระหนี้** แก้/ลบตรงๆ ไม่ได้ (409) ต้องไปจัดการที่หน้าหนี้สิน
 - **ไม่ตัดรายการวันอนาคต** วันที่รายการต้องไม่เกินวันนี้ (เหมือน Fitness) แต่วันครบกำหนดหนี้ตั้งล่วงหน้าได้
+- **รายการประจำลงแบบ lazy** ไม่มี cron: ทุกครั้งที่เปิดหน้าสรุป/รายการ/รายการประจำ server ลงรอบที่ถึงกำหนดให้ครบ
+  ล็อกแถวต้นแบบ (`FOR UPDATE`) แล้วลง + เลื่อน `next_date` ใน transaction เดียว เปิดหลายหน้าพร้อมกันจึงไม่ลงซ้ำ
+  ลงย้อนได้สูงสุด 400 รอบต่อคำขอ (ที่เหลือลงในคำขอถัดไป)
+- **รอบเดือน/ปี ยึด `anchor_day`** (วันของเดือนตอนตั้ง) ไม่ใช่วันของรอบก่อนหน้า 31 ม.ค. -> 28 ก.พ. -> 31 มี.ค.

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0e1011">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <title>Smart Fitness</title>
+  <title>Personal Life Server</title>
   <link rel="stylesheet" href="/css/main.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
   <!-- ===== เข้าสู่ระบบ / สมัคร ===== -->
   <main id="auth-view" class="center" hidden>
     <div class="card auth-card">
-      <h1 class="brand">Smart <span>Fitness</span></h1>
+      <h1 class="brand">Personal <span>Life</span> Server</h1>
 
       <form id="login-form" novalidate>
         <p class="muted">เข้าสู่ระบบ</p>
@@ -57,26 +57,15 @@
       <button id="menu-button" class="icon-button" type="button" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">
         <i data-lucide="menu"></i>
       </button>
-      <span class="brand">Smart <span>Fitness</span></span>
+      <span class="brand">Personal <span>Life</span> Server</span>
     </header>
     <div id="backdrop" class="backdrop" hidden></div>
 
     <aside id="sidebar" class="sidebar">
-      <p class="brand">Smart <span>Fitness</span></p>
+      <p class="brand">Personal <span>Life</span> Server</p>
       <nav aria-label="เมนูหลัก">
-        <p class="nav-label">Fitness</p>
-        <a href="#dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</a>
-        <a href="#nutrition"><i data-lucide="apple"></i>Nutrition</a>
-        <a href="#food-diary"><i data-lucide="book-open"></i>Food Diary</a>
-        <a href="#goals"><i data-lucide="target"></i>Nutrition Goals</a>
-        <a href="#water"><i data-lucide="droplet"></i>Water Tracker</a>
-        <a href="#body"><i data-lucide="ruler"></i>Body Tracking</a>
-        <a href="#analytics"><i data-lucide="chart-column"></i>Analytics</a>
-        <a href="#workout"><i data-lucide="dumbbell"></i>Workout Planner</a>
-        <p class="nav-label">Finance</p>
-        <a href="#finance"><i data-lucide="wallet"></i>ภาพรวมการเงิน</a>
-        <a href="#finance-transactions"><i data-lucide="receipt-text"></i>รายรับ-รายจ่าย</a>
-        <a href="#finance-debts"><i data-lucide="hand-coins"></i>หนี้สิน</a>
+        <a href="#home"><i data-lucide="house"></i>หน้าหลัก</a>
+        <div id="module-nav"></div>
         <p class="nav-label">ระบบ</p>
         <a href="#settings"><i data-lucide="settings"></i>Settings</a>
         <a href="#members" id="members-link" hidden><i data-lucide="users"></i>Members</a>
@@ -101,6 +90,11 @@
         </div>
       </div>
       <p id="page-error" class="form-message" role="alert"></p>
+
+      <section id="home-page" hidden>
+        <p id="home-greeting" class="lead"></p>
+        <div id="home-modules" class="grid"></div>
+      </section>
 
       <section id="placeholder-page" class="card empty" hidden>
         <i data-lucide="hammer"></i>
@@ -386,8 +380,8 @@
             <ul id="fin-income-cats" class="list"></ul>
           </article>
           <article id="fin-chart-card" class="card span">
-            <h2>รายจ่ายรายวัน</h2>
-            <div class="chart"><canvas id="fin-chart" role="img" aria-label="กราฟรายจ่ายรายวัน"></canvas></div>
+            <h2>รายรับ-รายจ่ายรายวัน</h2>
+            <div class="chart"><canvas id="fin-chart" role="img" aria-label="กราฟรายรับและรายจ่ายรายวัน"></canvas></div>
           </article>
         </div>
       </section>
@@ -441,6 +435,15 @@
           <button type="button" class="primary" id="debt-new"><i data-lucide="plus"></i>เพิ่มหนี้</button>
         </div>
         <div id="debt-list" class="stack"></div>
+      </section>
+
+      <section id="finance-recurring-page" hidden>
+        <dl id="rec-tiles" class="tiles three"></dl>
+        <p class="muted note">ถึงวันครบรอบเมื่อไร ระบบลงรายการให้เองตอนคุณเปิดแอป (ใช้วันที่ของรอบนั้น แม้เปิดช้า) แก้หรือลบรายการที่ลงแล้วได้ตามปกติ</p>
+        <div class="toolbar">
+          <button type="button" class="primary" id="rec-new"><i data-lucide="plus"></i>เพิ่มรายการประจำ</button>
+        </div>
+        <div id="rec-list" class="stack"></div>
       </section>
 
       <section id="members-page" class="settings" hidden>
@@ -819,6 +822,60 @@
       <label class="check">
         <input name="record_transaction" type="checkbox" checked>
         <span id="pay-record-label"></span>
+      </label>
+      <p class="form-message" role="alert"></p>
+      <button class="primary" type="submit">บันทึก</button>
+    </form>
+  </dialog>
+
+  <!-- ===== Personal Finance: รายการประจำ ===== -->
+  <dialog id="rec-dialog" aria-labelledby="rec-title">
+    <form id="rec-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="rec-title">เพิ่มรายการประจำ</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <label>ชื่อ (เช่น ค่าเช่า ค่าเน็ต)
+        <input name="name" maxlength="100">
+        <small data-error="name"></small>
+      </label>
+      <label>ประเภท
+        <select name="kind">
+          <option value="expense">รายจ่าย</option>
+          <option value="income">รายรับ</option>
+          <option value="saving">ออมเงิน</option>
+          <option value="withdraw">ถอนเงินเก็บ</option>
+        </select>
+        <small data-error="kind"></small>
+      </label>
+      <label>จำนวนเงิน (บาท)
+        <input name="amount" type="number" inputmode="decimal" step="0.01" min="0">
+        <small data-error="amount"></small>
+      </label>
+      <label id="rec-category-label">หมวดหมู่
+        <select name="category_id"></select>
+        <small data-error="category_id"></small>
+      </label>
+      <label>ทำซ้ำ
+        <select name="frequency">
+          <option value="monthly">ทุกเดือน</option>
+          <option value="weekly">ทุกสัปดาห์</option>
+          <option value="yearly">ทุกปี</option>
+        </select>
+        <small data-error="frequency"></small>
+      </label>
+      <label><span id="rec-start-label">วันที่ครบรอบครั้งแรก</span>
+        <input name="start_date" type="date" min="2000-01-01">
+        <small id="rec-start-hint" class="muted"></small>
+        <small data-error="start_date"></small>
+      </label>
+      <label>วันสิ้นสุด (ไม่บังคับ)
+        <input name="end_date" type="date">
+        <small data-error="end_date"></small>
+      </label>
+      <label class="check">
+        <input name="is_active" type="checkbox" checked>
+        <span>เปิดใช้งาน (ปิดไว้ = หยุดลงรายการชั่วคราว)</span>
       </label>
       <p class="form-message" role="alert"></p>
       <button class="primary" type="submit">บันทึก</button>

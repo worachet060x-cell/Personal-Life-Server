@@ -11,7 +11,7 @@ function integer(name, fallback) {
   return value;
 }
 
-const dbName = process.env.DB_NAME || 'smart_fitness';
+const dbName = process.env.DB_NAME || 'personal_life_server';
 if (!/^[A-Za-z0-9_]+$/.test(dbName)) {
   throw new Error('DB_NAME ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ _');
 }

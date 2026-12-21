@@ -7,7 +7,7 @@ const server = app.listen(env.port, env.host, (error) => {
     console.error(`เปิด server ไม่ได้: ${error.code || error.message}`);
     process.exit(1);
   }
-  console.log(`Smart Fitness ทำงานที่ http://${env.host}:${env.port}`);
+  console.log(`Personal Life Server ทำงานที่ http://${env.host}:${env.port}`);
 });
 
 function shutdown() {

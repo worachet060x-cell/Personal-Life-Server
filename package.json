@@ -1,7 +1,7 @@
 {
-  "name": "smart-fitness",
-  "version": "0.8.0",
-  "description": "Personal fitness and calorie tracker",
+  "name": "personal-life-server",
+  "version": "0.9.0",
+  "description": "Personal Life Server: Fitness, Finance และแอปส่วนตัวอื่นๆ ในเซิร์ฟเวอร์เดียว",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -12,7 +12,7 @@
     "db:seed": "node scripts/seed.js",
     "user:admin": "node scripts/user.js admin",
     "user:reset": "node scripts/user.js reset",
-    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js"
+    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

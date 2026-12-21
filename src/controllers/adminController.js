@@ -1,6 +1,6 @@
 const adminService = require('../services/adminService');
 const { parseNewMember, parsePasswordReset, throwIfInvalid } = require('../utils/validators');
-const { parseId } = require('../utils/foodValidators');
+const { parseId } = require('../utils/validators');
 
 async function listUsers(req, res) {
   res.json({ users: await adminService.listUsers() });

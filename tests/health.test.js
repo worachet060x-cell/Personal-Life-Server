@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('../src/app');
 const pool = require('../src/config/database');
-const { calculate } = require('../src/services/calculationService');
+const { calculate } = require('../src/modules/fitness/services/calculationService');
 const { bangkokDate } = require('../src/utils/date');
 
 const run = Date.now().toString(36);

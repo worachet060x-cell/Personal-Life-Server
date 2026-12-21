@@ -7,7 +7,7 @@ const { explain } = require('./dbErrors');
 
 async function main() {
   const file = path.join(__dirname, '../database/schema.sql');
-  const sql = (await fs.readFile(file, 'utf8')).replaceAll('`smart_fitness`', `\`${env.db.database}\``);
+  const sql = (await fs.readFile(file, 'utf8')).replaceAll('`personal_life_server`', `\`${env.db.database}\``);
 
   // ยังไม่เลือก database เพราะอาจยังไม่ถูกสร้าง
   const { database, ...server } = env.db;

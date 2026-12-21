@@ -1,36 +1,28 @@
 // โครงหน้า: login, เมนู, เลือกหน้า/วันที่ และ Settings
 import { api } from './api.js';
-import { $, icons, today, shiftDate, pageError, handleForm, showSuccess } from './ui.js';
-import { showDashboard } from './pages/dashboard.js';
-import { showDiary } from './pages/diary.js';
-import { showFoods } from './pages/foods.js';
-import { showGoals } from './pages/goals.js';
-import { showWater } from './pages/water.js';
-import { showBody } from './pages/body.js';
-import { showAnalytics } from './pages/analytics.js';
-import { showMembers } from './pages/members.js';
-import { showWorkout } from './pages/workout.js';
-import { showFinance } from './pages/finance.js';
-import { showTransactions } from './pages/finance-tx.js';
-import { showDebts } from './pages/finance-debts.js';
+import { $, el, icons, today, shiftDate, pageError, handleForm, showSuccess } from './ui.js';
+import { showMembers } from './system/members.js';
+import fitness from './modules/fitness/index.js';
+import finance from './modules/finance/index.js';
 
-// [ชื่อหน้า, section ที่แสดง, ฟังก์ชันโหลดข้อมูล, ข้อความเมื่อยังไม่เปิดใช้]
-const PAGES = {
-  dashboard: ['Dashboard', 'dashboard-page', () => showDashboard(selectedDate)],
-  nutrition: ['Nutrition', 'foods-page', showFoods],
-  'food-diary': ['Food Diary', 'diary-page', () => showDiary(selectedDate, setDate)],
-  goals: ['Nutrition Goals', 'goals-page', showGoals],
-  water: ['Water Tracker', 'water-page', () => showWater(selectedDate)],
-  body: ['Body Tracking', 'body-page', showBody],
-  analytics: ['Analytics', 'analytics-page', () => showAnalytics(openDay)],
-  workout: ['Workout Planner', 'workout-page', () => showWorkout(selectedDate)],
-  finance: ['ภาพรวมการเงิน', 'finance-page', () => showFinance(selectedDate)],
-  'finance-transactions': ['รายรับ-รายจ่าย', 'finance-transactions-page', showTransactions],
-  'finance-debts': ['หนี้สิน', 'finance-debts-page', showDebts],
-  settings: ['Settings', 'settings-page'],
-  members: ['Members', 'members-page', () => showMembers(user.id)],
+// เพิ่มแอปใหม่: สร้างโฟลเดอร์ modules/<ชื่อ>/ พร้อม index.js แล้วใส่ไว้ในรายการนี้
+const MODULES = [fitness, finance];
+
+const HOME = 'home';
+// หน้าระบบที่ไม่ใช่ของแอปใดแอปหนึ่ง
+const SYSTEM_PAGES = {
+  [HOME]: { title: 'หน้าหลัก', section: 'home-page', load: () => renderHome() },
+  settings: { title: 'Settings', section: 'settings-page' },
+  members: { title: 'Members', section: 'members-page', load: () => showMembers(user.id) },
 };
-const DATED = new Set(['dashboard', 'food-diary', 'water', 'workout', 'finance']);
+
+const PAGES = { ...SYSTEM_PAGES };
+for (const module of MODULES) {
+  for (const [key, page] of Object.entries(module.pages)) {
+    if (Object.hasOwn(PAGES, key)) throw new Error(`ชื่อหน้าซ้ำ: ${key}`);
+    PAGES[key] = page;
+  }
+}
 
 let user;
 let selectedDate = today();
@@ -47,9 +39,38 @@ const currentPage = () => {
   if (user.must_change_password) return 'settings';
   const key = window.location.hash.slice(1);
   // หน้า Members แสดงเฉพาะผู้ดูแล (สิทธิ์จริงตรวจที่ API)
-  if (key === 'members' && user.role !== 'admin') return 'dashboard';
-  return Object.hasOwn(PAGES, key) ? key : 'dashboard';
+  if (key === 'members' && user.role !== 'admin') return HOME;
+  return Object.hasOwn(PAGES, key) ? key : HOME;
 };
+
+/** ส่งให้ฟังก์ชันโหลดของแต่ละหน้า (ดูไฟล์ index.js ในแต่ละโมดูล) */
+const pageContext = {
+  get date() { return selectedDate; },
+  setDate: (date) => setDate(date),
+  openDay: (date) => openDay(date),
+};
+
+/** เมนูซ้าย: สร้างจากรายการโมดูล */
+function buildNav() {
+  const nav = $('#module-nav');
+  nav.replaceChildren(...MODULES.flatMap((module) => [
+    el('p', { class: 'nav-label' }, module.title),
+    ...Object.entries(module.pages).filter(([, page]) => page.icon).map(([key, page]) => el('a', { href: `#${key}` },
+      el('i', { 'data-lucide': page.icon }), page.title)),
+  ]));
+  icons();
+}
+
+function renderHome() {
+  const name = $('#display-name').textContent;
+  $('#home-greeting').textContent = `สวัสดี ${name}`;
+  $('#home-modules').replaceChildren(...MODULES.map((module) => el('article', { class: 'card' },
+    el('h2', {}, el('i', { 'data-lucide': module.icon }), module.title),
+    el('p', { class: 'muted' }, module.description),
+    el('ul', { class: 'list' }, Object.entries(module.pages).filter(([, page]) => page.icon).map(([key, page]) => el('li', {},
+      el('a', { class: 'grow text-link', href: `#${key}` }, page.title)))))));
+  icons();
+}
 
 function showDateBar() {
   $('#date-input').value = selectedDate;
@@ -76,11 +97,10 @@ function openDay(date) {
 
 function route() {
   const key = currentPage();
-  const [title, section, load, note] = PAGES[key];
+  const { title, section, load, dated } = PAGES[key];
   $('#page-title').textContent = title;
   document.querySelectorAll('.content > section').forEach((node) => { node.hidden = node.id !== section; });
-  $('#placeholder-text').textContent = note || '';
-  $('#date-bar').hidden = !DATED.has(key);
+  $('#date-bar').hidden = !dated;
   showDateBar();
   pageError();
   document.querySelectorAll('nav a').forEach((link) => {
@@ -88,7 +108,7 @@ function route() {
     else link.removeAttribute('aria-current');
   });
   setMenu(false);
-  load?.();
+  load?.(pageContext);
 }
 
 function showName(fullName) {
@@ -109,6 +129,7 @@ function fillProfile(profile) {
 
 async function showApp(currentUser) {
   user = currentUser;
+  buildNav();
   showName();
   $('#password-notice').hidden = !user.must_change_password;
   if (user.must_change_password) window.location.hash = 'settings';
