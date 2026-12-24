@@ -125,7 +125,8 @@ async function listTransactions(userId, query) {
 
   const [rows] = await pool.execute(
     `SELECT t.id, t.tx_date, t.kind, t.category_id, c.name AS category_name, t.amount, t.note, t.recurring_id,
-            EXISTS (SELECT 1 FROM finance_debt_payments p WHERE p.transaction_id = t.id) AS from_debt
+            EXISTS (SELECT 1 FROM finance_debt_payments p WHERE p.transaction_id = t.id) AS from_debt,
+            EXISTS (SELECT 1 FROM finance_tx_images i WHERE i.transaction_id = t.id) AS has_image
      FROM finance_transactions t LEFT JOIN finance_categories c ON c.id = t.category_id
      WHERE ${where.join(' AND ')}
      ORDER BY t.tx_date DESC, t.id DESC LIMIT ${LIST_LIMIT + 1}`,
@@ -135,7 +136,7 @@ async function listTransactions(userId, query) {
   return {
     ...range,
     truncated,
-    transactions: rows.slice(0, LIST_LIMIT).map((row) => ({ ...row, amount: money(row.amount), from_debt: Boolean(row.from_debt) })),
+    transactions: rows.slice(0, LIST_LIMIT).map((row) => ({ ...row, amount: money(row.amount), from_debt: Boolean(row.from_debt), has_image: Boolean(row.has_image) })),
   };
 }
 
@@ -170,6 +171,32 @@ async function deleteTransaction(userId, id) {
   if (!existing) throw new HttpError(404, 'ไม่พบรายการนี้');
   await assertNotDebtPayment(id);
   await pool.execute('DELETE FROM finance_transactions WHERE id = ? AND user_id = ?', [id, userId]);
+}
+
+// ---------- รูปแนบ ----------
+
+async function assertOwnTransaction(userId, id) {
+  const [[row]] = await pool.execute('SELECT id FROM finance_transactions WHERE id = ? AND user_id = ?', [id, userId]);
+  if (!row) throw new HttpError(404, 'ไม่พบรายการนี้');
+}
+
+async function getImage(userId, id) {
+  const [[row]] = await pool.execute('SELECT data FROM finance_tx_images WHERE transaction_id = ? AND user_id = ?', [id, userId]);
+  if (!row) throw new HttpError(404, 'ไม่พบรูปภาพ');
+  return row.data;
+}
+
+async function saveImage(userId, id, data) {
+  await assertOwnTransaction(userId, id);
+  await pool.execute(
+    'INSERT INTO finance_tx_images (transaction_id, user_id, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)',
+    [id, userId, data],
+  );
+}
+
+async function deleteImage(userId, id) {
+  await assertOwnTransaction(userId, id);
+  await pool.execute('DELETE FROM finance_tx_images WHERE transaction_id = ? AND user_id = ?', [id, userId]);
 }
 
 // ---------- รายการประจำ ----------
@@ -478,6 +505,6 @@ async function deletePayment(userId, id) {
 
 module.exports = {
   listCategories, createCategory, renameCategory, deleteCategory,
-  listTransactions, createTransaction, updateTransaction, deleteTransaction,
+  listTransactions, createTransaction, updateTransaction, deleteTransaction, getImage, saveImage, deleteImage,
   getSummary, listRecurring, createRecurring, updateRecurring, deleteRecurring, listDebts, createDebt, updateDebt, deleteDebt, addPayment, deletePayment,
 };

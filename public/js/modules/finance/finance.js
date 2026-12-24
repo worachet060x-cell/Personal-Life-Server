@@ -1,11 +1,10 @@
 // ภาพรวมการเงิน: สรุปรายวัน/สัปดาห์/เดือน เงินคงเหลือ เงินเก็บ และหนี้ที่ใกล้ครบกำหนด
 import { api } from '../../api.js';
-import { $, el, icons, money, shortDate, today, latestOnly, pageError, act } from '../../ui.js';
+import { $, el, icon, icons, money, shortDate, today, latestOnly, pageError, act } from '../../ui.js';
 import { groupedBarChart } from '../../charts.js';
-import { openTxDialog, KINDS } from './finance-tx.js';
+import { openTxDialog, showDetail } from './finance-tx.js';
 import { dueText } from './finance-debts.js';
 
-const OTHER = 'อื่นๆ';
 const monthName = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 let period = 'month';
 let date = today();
@@ -14,32 +13,14 @@ function tile(label, value, tone = '') {
   return el('div', {}, el('dt', {}, label), el('dd', { class: tone }, money(value), el('small', {}, ' บาท')));
 }
 
-// ---------- บันทึกในหมวด "อื่นๆ" ----------
-const noteDialog = $('#fin-note-dialog');
-
-function showNote(tx) {
-  const field = (label, value) => el('div', {}, el('dt', {}, label), el('dd', {}, value));
-  $('#fin-note-body').replaceChildren(
-    field('วันที่', shortDate(tx.tx_date)),
-    field('ประเภท', KINDS[tx.kind]),
-    field('หมวดหมู่', tx.category_name),
-    field('จำนวนเงิน', `${money(tx.amount)} บาท`));
-  $('#fin-note-text').textContent = tx.note || 'ไม่มีบันทึกเพิ่มเติม';
-  const edit = $('#fin-note-edit');
-  edit.hidden = tx.from_debt; // รายการจากหนี้แก้ที่หน้าหนี้สิน
-  edit.onclick = () => {
-    noteDialog.close();
-    act(() => openTxDialog({ tx, saved: () => load(date, period) }));
-  };
-  noteDialog.showModal();
-}
-
+// ---------- รายการและบันทึกใต้แต่ละหมวด ----------
 function noteRow(tx) {
   return el('li', {},
-    el('button', { type: 'button', class: 'note-row', onclick: () => showNote(tx) },
+    el('button', { type: 'button', class: 'note-row', onclick: () => showDetail(tx, () => load(date, period)) },
       el('span', { class: 'grow' },
         el('span', { class: tx.note ? 'note-text' : 'note-text muted' }, tx.note || 'ไม่มีบันทึก'),
         el('small', { class: 'muted block' }, shortDate(tx.tx_date))),
+      tx.has_image && el('span', { class: 'has-image', role: 'img', 'aria-label': 'มีรูปแนบ' }, icon('image')),
       el('span', { class: 'amount flat' }, money(tx.amount))));
 }
 
@@ -68,7 +49,8 @@ function render(result) {
   const { summary, debts } = result;
   const { totals, position } = summary;
 
-  $('#fin-range').textContent = rangeText(summary);
+  $('#fin-range').textContent = rangeText(summary)
+    + (summary.truncated ? ' · รายการใต้หมวดแสดงเฉพาะ 1,000 รายการล่าสุด' : '');
   $('#fin-tiles').replaceChildren(
     tile('รายรับ', totals.income, 'pos'),
     tile('รายจ่าย', totals.expense, 'neg'),
@@ -115,13 +97,15 @@ const load = latestOnly(async (day, selected) => {
       api('GET', `/finance/summary?period=${selected}&date=${day}`),
       api('GET', '/finance/debts'),
     ]);
-    // รายการในหมวด "อื่นๆ" ของช่วงเดียวกัน เพื่อแสดงบันทึกใต้หมวด
-    const others = [...summary.expense_by_category, ...summary.income_by_category]
-      .filter((item) => item.name === OTHER && item.category_id);
-    await Promise.all(others.map(async (item) => {
-      const query = new URLSearchParams({ from: summary.from, to: summary.to, category_id: item.category_id });
-      item.entries = (await api('GET', `/finance/transactions?${query}`)).transactions;
-    }));
+    // จัดรายการของช่วงเดียวกันเข้าใต้หมวด เพื่อแสดงบันทึกและรูป
+    const range = new URLSearchParams({ from: summary.from, to: summary.to });
+    const { transactions, truncated } = await api('GET', `/finance/transactions?${range}`);
+    for (const [kind, items] of [['expense', summary.expense_by_category], ['income', summary.income_by_category]]) {
+      for (const item of items) {
+        item.entries = transactions.filter((tx) => tx.kind === kind && tx.category_id === item.category_id);
+      }
+    }
+    summary.truncated = truncated;
     return { summary, debts };
   } catch (error) {
     pageError(error);
@@ -148,5 +132,4 @@ $('#fin-period').addEventListener('click', (event) => {
   markPeriod();
   load(date, period);
 });
-noteDialog.querySelector('[data-close]').addEventListener('click', () => noteDialog.close());
 $('#fin-add').addEventListener('click', () => act(() => openTxDialog({ saved: () => load(date, period) })));

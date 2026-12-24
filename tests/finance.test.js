@@ -263,3 +263,40 @@ test('ข้อมูลของใครของมัน: อีกบัญ
   const still = (await call(ann, 'GET', '/debts')).body.debts.find((d) => d.id === debt.id);
   assert.deepEqual([still.party, still.principal, still.paid], ['ลับ', 500, 10]);
 });
+
+test('รูปแนบ: เพิ่ม ดู เปลี่ยน ลบได้ ตรวจชนิดไฟล์ และคนอื่นเข้าถึงไม่ได้', async () => {
+  const tx = await add(ann, 'expense', 99, '2025-07-01', ['expense', 'อาหาร']);
+  const url = `${ctx.base}/api/finance/transactions/${tx.id}/image`;
+  const send = (user, method, body, type = 'image/jpeg') => fetch(url, {
+    method,
+    body,
+    headers: { Cookie: user.client.state.cookie, 'X-CSRF-Token': user.client.state.csrf, ...(body && { 'Content-Type': type }) },
+  });
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200_000, 7)]);
+  const list = async () => (await call(ann, 'GET', '/transactions?from=2025-07-01&to=2025-07-01')).body.transactions[0];
+
+  assert.equal((await list()).has_image, false);
+  assert.equal((await send(ann, 'PUT', Buffer.from('<svg/>'))).status, 400, 'ไม่ใช่ JPEG');
+  assert.equal((await send(ann, 'PUT', jpeg, 'image/png')).status, 400);
+  assert.equal((await send(ann, 'PUT', Buffer.concat([jpeg, Buffer.alloc(700_000)]))).status, 413, 'ใหญ่เกิน');
+  assert.equal((await send(ann, 'PUT', jpeg)).status, 204);
+  assert.equal((await send(ann, 'PUT', jpeg)).status, 204, 'เปลี่ยนรูปทับได้');
+  assert.equal((await list()).has_image, true);
+
+  const got = await send(ann, 'GET');
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get('content-type'), 'image/jpeg');
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(jpeg));
+
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    assert.equal((await send(bob, method, method === 'PUT' ? jpeg : undefined)).status, 404, method);
+  }
+  assert.equal((await fetch(url)).status, 401);
+
+  assert.equal((await send(ann, 'DELETE')).status, 204);
+  assert.equal((await send(ann, 'GET')).status, 404);
+  await send(ann, 'PUT', jpeg);
+  await call(ann, 'DELETE', `/transactions/${tx.id}`);
+  const [[{ total }]] = await ctx.pool.execute('SELECT COUNT(*) AS total FROM finance_tx_images WHERE transaction_id = ?', [tx.id]);
+  assert.equal(Number(total), 0, 'ลบรายการแล้วรูปหายด้วย');
+});

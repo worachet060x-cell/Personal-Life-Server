@@ -149,7 +149,7 @@ erDiagram
 | `GET/POST /api/finance/debts`, `PUT/DELETE /api/finance/debts/:id` | หนี้ (รวมประวัติชำระและสรุปในคำตอบเดียว) |
 | `POST /api/finance/debts/:id/payments`, `DELETE /api/finance/debt-payments/:id` | ชำระหนี้ |
 
-ตาราง: `finance_categories`, `finance_transactions`, `finance_debts`, `finance_debt_payments` (migration 004), `finance_recurring` (migration 005)
+ตาราง: `finance_categories`, `finance_transactions`, `finance_debts`, `finance_debt_payments` (migration 004), `finance_recurring` (migration 005), `finance_tx_images` (migration 006 รูปแนบ 1 รูปต่อรายการ เก็บเป็น JPEG ในฐานข้อมูล)
 
 การตัดสินใจ
 - **เงินเป็น `DECIMAL(12,2)`** validator ปฏิเสธทศนิยมเกิน 2 ตำแหน่ง ไม่ปัดเศษเงียบๆ; ผลรวมคิดเป็นสตางค์เพื่อกัน floating point

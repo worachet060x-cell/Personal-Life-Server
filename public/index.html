@@ -737,6 +737,8 @@
         <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
       </div>
       <dl id="fin-note-body" class="calc"></dl>
+      <img id="fin-note-image" class="tx-image" alt="รูปแนบของรายการ" hidden>
+      <p id="fin-note-image-error" class="muted" hidden>โหลดรูปไม่สำเร็จ</p>
       <div>
         <p class="muted">บันทึกเพิ่มเติม</p>
         <p id="fin-note-text" class="note-full"></p>
@@ -775,6 +777,13 @@
         <input name="note" maxlength="200">
         <small data-error="note"></small>
       </label>
+
+      <label>รูปภาพ (ไม่บังคับ)
+        <input id="tx-image" type="file" accept="image/*">
+        <small data-error="image"></small>
+      </label>
+      <img id="tx-image-preview" class="tx-image" alt="ตัวอย่างรูปที่แนบ" hidden>
+      <button type="button" id="tx-image-remove" hidden><i data-lucide="trash-2"></i>ลบรูป</button>
       <p class="form-message" role="alert"></p>
       <button class="primary" type="submit">บันทึก</button>
     </form>

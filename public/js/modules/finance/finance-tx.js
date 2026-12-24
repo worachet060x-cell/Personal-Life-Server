@@ -17,6 +17,64 @@ export async function loadCategories() {
 }
 export const categoriesOf = (kind) => categories.filter((category) => category.kind === kind);
 
+// ---------- รูปแนบ ----------
+const MAX_SIDE = 1600;
+const TARGET_BYTES = 700 * 1024;
+
+/** ย่อรูปเป็น JPEG ให้เล็กพอเก็บในฐานข้อมูล */
+async function shrinkImage(file) {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG');
+  });
+  for (let side = MAX_SIDE; side >= 400; side = Math.round(side * 0.75)) {
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+    const canvas = el('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff'; // JPEG ไม่มีพื้นโปร่งใส
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (blob && blob.size <= TARGET_BYTES) return { blob, preview: canvas.toDataURL('image/jpeg', 0.82) };
+  }
+  throw new Error('รูปใหญ่เกินไป');
+}
+
+const imageUrl = (id) => `/api/finance/transactions/${id}/image`;
+
+// ---------- หน้าต่างดูรายละเอียด ----------
+const detail = $('#fin-note-dialog');
+const detailImage = $('#fin-note-image');
+
+export function showDetail(tx, saved = () => {}) {
+  const field = (label, value) => el('div', {}, el('dt', {}, label), el('dd', {}, value));
+  $('#fin-note-body').replaceChildren(
+    field('วันที่', shortDate(tx.tx_date)),
+    field('ประเภท', KINDS[tx.kind]),
+    field('หมวดหมู่', tx.category_name ?? '—'),
+    field('จำนวนเงิน', `${money(tx.amount)} บาท`));
+  $('#fin-note-text').textContent = tx.note || 'ไม่มีบันทึกเพิ่มเติม';
+  $('#fin-note-image-error').hidden = true;
+  detailImage.hidden = !tx.has_image;
+  if (tx.has_image) detailImage.src = imageUrl(tx.id);
+  else detailImage.removeAttribute('src');
+  const edit = $('#fin-note-edit');
+  edit.hidden = tx.from_debt; // รายการจากหนี้แก้ที่หน้าหนี้สิน
+  edit.onclick = () => {
+    detail.close();
+    act(() => openTxDialog({ tx, saved }));
+  };
+  detail.showModal();
+}
+
+detailImage.addEventListener('error', () => {
+  if (!detailImage.getAttribute('src')) return;
+  detailImage.hidden = true;
+  $('#fin-note-image-error').hidden = false;
+});
+detail.querySelector('[data-close]').addEventListener('click', () => detail.close());
+
 // ---------- หน้าต่างเพิ่ม/แก้รายการ ----------
 const dialog = $('#tx-dialog');
 const form = $('#tx-form');
@@ -25,6 +83,57 @@ let editingId = null;
 let onSaved = () => {};
 
 const needsCategory = () => kind === 'income' || kind === 'expense';
+
+const imageInput = $('#tx-image');
+let picked = Promise.resolve(null); // รูปใหม่ที่กำลังย่อ/ย่อแล้ว
+let removeImage = false;
+let hadImage = false;
+let pickCount = 0;
+
+function showPreview(src) {
+  const preview = $('#tx-image-preview');
+  if (src) preview.src = src;
+  else preview.removeAttribute('src');
+  preview.hidden = !src;
+  $('#tx-image-remove').hidden = !src;
+}
+
+function resetImage(tx) {
+  pickCount += 1;
+  picked = Promise.resolve(null);
+  removeImage = false;
+  hadImage = Boolean(tx?.has_image);
+  imageInput.value = '';
+  showPreview(hadImage ? imageUrl(tx.id) : '');
+}
+
+imageInput.addEventListener('change', () => {
+  const file = imageInput.files[0];
+  if (!file) return;
+  const mine = ++pickCount;
+  const error = form.querySelector('[data-error="image"]');
+  error.textContent = '';
+  picked = shrinkImage(file).then((image) => {
+    if (mine !== pickCount) return null;
+    removeImage = false;
+    showPreview(image.preview);
+    return image.blob;
+  }).catch((problem) => {
+    if (mine !== pickCount) return null;
+    error.textContent = problem.message;
+    imageInput.value = '';
+    showPreview(hadImage && !removeImage ? imageUrl(editingId) : '');
+    return null;
+  });
+});
+
+$('#tx-image-remove').addEventListener('click', () => {
+  pickCount += 1;
+  picked = Promise.resolve(null);
+  removeImage = hadImage;
+  imageInput.value = '';
+  showPreview('');
+});
 
 function setKind(next, keepCategory) {
   kind = next;
@@ -56,14 +165,25 @@ export async function openTxDialog({ tx, saved = () => {} } = {}) {
   form.elements.tx_date.max = today();
   form.elements.tx_date.value = tx?.tx_date ?? today();
   form.elements.note.value = tx?.note ?? '';
+  resetImage(tx);
   dialog.showModal();
 }
 
 handleForm(form, async (data) => {
   const body = { kind, amount: data.amount, tx_date: data.tx_date, note: data.note };
   if (needsCategory()) body.category_id = data.category_id;
+  const image = await picked;
   if (editingId) await api('PUT', `/finance/transactions/${editingId}`, body);
-  else await api('POST', '/finance/transactions', body);
+  else editingId = (await api('POST', '/finance/transactions', body)).transaction.id;
+  try {
+    if (image) await api('PUT', imageUrl(editingId).slice('/api'.length), image);
+    else if (removeImage) await api('DELETE', imageUrl(editingId).slice('/api'.length));
+  } catch (error) {
+    // รายการบันทึกแล้ว เหลือแค่รูป: กดบันทึกอีกครั้งจะแก้รายการเดิม ไม่เพิ่มซ้ำ
+    $('#tx-title').textContent = 'แก้ไขรายการ';
+    await onSaved();
+    throw new Error(`บันทึกรายการแล้ว แต่บันทึกรูปไม่สำเร็จ: ${error.message}`);
+  }
   dialog.close();
   await onSaved();
 });
@@ -108,6 +228,7 @@ function row(tx) {
       tx.recurring_id && el('span', { class: 'badge' }, 'ประจำ'),
       el('small', { class: 'muted block' }, [shortDate(tx.tx_date), tx.category_name ? KINDS[tx.kind] : '', tx.note].filter(Boolean).join(' · '))),
     el('span', { class: `amount ${amountClass(tx.kind)}` }, signText(tx.kind, tx.amount)),
+    tx.has_image && iconButton('image', 'ดูรูปและบันทึก', () => showDetail(tx, reload)),
     !tx.from_debt && iconButton('pencil', 'แก้ไขรายการ', () => act(() => openTxDialog({ tx, saved: reload }))),
     !tx.from_debt && iconButton('trash-2', 'ลบรายการ', () => act(async () => {
       if (!window.confirm(`ลบรายการ ${signText(tx.kind, tx.amount)} บาท ใช่ไหม`)) return;

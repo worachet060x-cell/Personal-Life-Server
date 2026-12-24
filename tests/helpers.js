@@ -70,7 +70,7 @@ async function startApp() {
     }
   }
 
-  return { pool, browser, account, login, name, email, stop };
+  return { base, pool, browser, account, login, name, email, stop };
 }
 
 module.exports = { startApp, PASSWORD };

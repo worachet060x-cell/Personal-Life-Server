@@ -29,6 +29,15 @@ const limitedText = (value, max) => {
   return [...result].length <= max ? result : undefined;
 };
 
+// ต้องต่ำกว่า max_allowed_packet ของ XAMPP (ค่าเริ่มต้น 1 MB)
+const MAX_IMAGE_BYTES = 800 * 1024;
+
+function parseImage(body) {
+  const isJpeg = Buffer.isBuffer(body) && body.length > 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff;
+  throwIfInvalid(isJpeg ? {} : { image: 'ไฟล์รูปไม่ถูกต้อง' });
+  return body;
+}
+
 function parseTransaction(body) {
   const fields = {};
   const kind = TX_KINDS.includes(body.kind) ? body.kind : undefined;
@@ -166,6 +175,6 @@ function parseRecurring(body) {
 }
 
 module.exports = {
-  parseRecurring,
+  parseRecurring, parseImage, MAX_IMAGE_BYTES,
   parseTransaction, parseTransactionQuery, parseCategory, parseSummaryQuery, parseDebt, parsePayment,
 };

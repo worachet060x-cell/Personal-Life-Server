@@ -12,7 +12,8 @@ export class ApiError extends Error {
 
 export async function api(method, path, data, retried = false) {
   const headers = {};
-  if (data !== undefined) headers['Content-Type'] = 'application/json';
+  const isFile = data instanceof Blob; // รูปภาพส่งเป็นไฟล์ดิบ ไม่แปลงเป็น JSON
+  if (data !== undefined) headers['Content-Type'] = isFile ? data.type : 'application/json';
   if (method !== 'GET') headers['X-CSRF-Token'] = csrfToken;
 
   let response;
@@ -20,7 +21,7 @@ export async function api(method, path, data, retried = false) {
     response = await fetch(`/api${path}`, {
       method,
       headers,
-      body: data === undefined ? undefined : JSON.stringify(data),
+      body: data === undefined || isFile ? data : JSON.stringify(data),
     });
   } catch {
     throw new ApiError(0);

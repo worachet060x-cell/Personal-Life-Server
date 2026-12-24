@@ -36,6 +36,20 @@ module.exports = {
     res.status(204).end();
   },
 
+  async getImage(req, res) {
+    const image = await finance.getImage(userOf(req), parseId(req.params.id));
+    res.type('image/jpeg').send(image);
+  },
+  async putImage(req, res) {
+    const id = parseId(req.params.id);
+    await finance.saveImage(userOf(req), id, v.parseImage(req.body));
+    res.status(204).end();
+  },
+  async removeImage(req, res) {
+    await finance.deleteImage(userOf(req), parseId(req.params.id));
+    res.status(204).end();
+  },
+
   async summary(req, res) {
     res.json(await finance.getSummary(userOf(req), v.parseSummaryQuery(req.query)));
   },
