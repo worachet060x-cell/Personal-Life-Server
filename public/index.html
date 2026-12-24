@@ -729,6 +729,22 @@
     </form>
   </dialog>
 
+  <!-- ===== Personal Finance: ดูบันทึกของรายการ ===== -->
+  <dialog id="fin-note-dialog" aria-labelledby="fin-note-title">
+    <div class="stack">
+      <div class="dialog-head">
+        <h2 id="fin-note-title">รายละเอียดรายการ</h2>
+        <button type="button" class="icon" data-close aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <dl id="fin-note-body" class="calc"></dl>
+      <div>
+        <p class="muted">บันทึกเพิ่มเติม</p>
+        <p id="fin-note-text" class="note-full"></p>
+      </div>
+      <button type="button" id="fin-note-edit"><i data-lucide="pencil"></i>แก้ไขรายการ</button>
+    </div>
+  </dialog>
+
   <!-- ===== Personal Finance: เพิ่ม/แก้รายการ ===== -->
   <dialog id="tx-dialog" aria-labelledby="tx-title">
     <form id="tx-form" novalidate>

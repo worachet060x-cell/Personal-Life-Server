@@ -2,9 +2,10 @@
 import { api } from '../../api.js';
 import { $, el, icons, money, shortDate, today, latestOnly, pageError, act } from '../../ui.js';
 import { groupedBarChart } from '../../charts.js';
-import { openTxDialog } from './finance-tx.js';
+import { openTxDialog, KINDS } from './finance-tx.js';
 import { dueText } from './finance-debts.js';
 
+const OTHER = 'อื่นๆ';
 const monthName = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 let period = 'month';
 let date = today();
@@ -13,13 +14,43 @@ function tile(label, value, tone = '') {
   return el('div', {}, el('dt', {}, label), el('dd', { class: tone }, money(value), el('small', {}, ' บาท')));
 }
 
+// ---------- บันทึกในหมวด "อื่นๆ" ----------
+const noteDialog = $('#fin-note-dialog');
+
+function showNote(tx) {
+  const field = (label, value) => el('div', {}, el('dt', {}, label), el('dd', {}, value));
+  $('#fin-note-body').replaceChildren(
+    field('วันที่', shortDate(tx.tx_date)),
+    field('ประเภท', KINDS[tx.kind]),
+    field('หมวดหมู่', tx.category_name),
+    field('จำนวนเงิน', `${money(tx.amount)} บาท`));
+  $('#fin-note-text').textContent = tx.note || 'ไม่มีบันทึกเพิ่มเติม';
+  const edit = $('#fin-note-edit');
+  edit.hidden = tx.from_debt; // รายการจากหนี้แก้ที่หน้าหนี้สิน
+  edit.onclick = () => {
+    noteDialog.close();
+    act(() => openTxDialog({ tx, saved: () => load(date, period) }));
+  };
+  noteDialog.showModal();
+}
+
+function noteRow(tx) {
+  return el('li', {},
+    el('button', { type: 'button', class: 'note-row', onclick: () => showNote(tx) },
+      el('span', { class: 'grow' },
+        el('span', { class: tx.note ? 'note-text' : 'note-text muted' }, tx.note || 'ไม่มีบันทึก'),
+        el('small', { class: 'muted block' }, shortDate(tx.tx_date))),
+      el('span', { class: 'amount flat' }, money(tx.amount))));
+}
+
 function categoryRow(item) {
   const fill = el('span');
   fill.style.width = `${item.percent}%`;
   return el('li', { class: 'cat-row' },
     el('span', { class: 'grow' }, item.name, el('small', { class: 'muted' }, ` ${item.percent}%`)),
     el('span', { class: 'amount flat' }, money(item.total)),
-    el('div', { class: 'track', 'aria-hidden': 'true' }, fill));
+    el('div', { class: 'track', 'aria-hidden': 'true' }, fill),
+    item.entries?.length && el('ul', { class: 'note-list', 'aria-label': `บันทึกในหมวด ${item.name}` }, item.entries.map(noteRow)));
 }
 
 function fillCategories(target, items, empty) {
@@ -84,6 +115,13 @@ const load = latestOnly(async (day, selected) => {
       api('GET', `/finance/summary?period=${selected}&date=${day}`),
       api('GET', '/finance/debts'),
     ]);
+    // รายการในหมวด "อื่นๆ" ของช่วงเดียวกัน เพื่อแสดงบันทึกใต้หมวด
+    const others = [...summary.expense_by_category, ...summary.income_by_category]
+      .filter((item) => item.name === OTHER && item.category_id);
+    await Promise.all(others.map(async (item) => {
+      const query = new URLSearchParams({ from: summary.from, to: summary.to, category_id: item.category_id });
+      item.entries = (await api('GET', `/finance/transactions?${query}`)).transactions;
+    }));
     return { summary, debts };
   } catch (error) {
     pageError(error);
@@ -110,4 +148,5 @@ $('#fin-period').addEventListener('click', (event) => {
   markPeriod();
   load(date, period);
 });
+noteDialog.querySelector('[data-close]').addEventListener('click', () => noteDialog.close());
 $('#fin-add').addEventListener('click', () => act(() => openTxDialog({ saved: () => load(date, period) })));
