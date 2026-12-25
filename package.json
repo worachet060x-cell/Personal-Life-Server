@@ -12,10 +12,12 @@
     "db:seed": "node scripts/seed.js",
     "user:admin": "node scripts/user.js admin",
     "user:reset": "node scripts/user.js reset",
-    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js tests/running.test.js"
+    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js tests/running.test.js tests/running-import.test.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/tha": "^1.0.0",
     "bcrypt": "^6.0.0",
     "chart.js": "^4.6.3",
     "dotenv": "^17.4.2",
@@ -24,7 +26,9 @@
     "express-session": "^1.19.0",
     "helmet": "^8.3.1",
     "lucide": "^1.89.0",
-    "mysql2": "^3.26.6"
+    "mysql2": "^3.26.6",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0"
   },
   "private": true,
   "type": "commonjs",

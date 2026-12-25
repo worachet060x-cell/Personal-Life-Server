@@ -1,0 +1,2547 @@
+diff --git a/.env.example b/.env.example
+index f6d84b5..c6636f6 100644
+--- a/.env.example
++++ b/.env.example
+@@ -27,3 +27,7 @@ SEED_USER1_PASSWORD=
+ SEED_USER2_USERNAME=
+ SEED_USER2_EMAIL=
+ SEED_USER2_PASSWORD=
++
++# Running: ภาพหน้าจอเก็บนอก public/ (ค่าเริ่มต้น storage/running) และภาษา OCR (eng หรือ eng+tha)
++# RUNNING_STORAGE_DIR=
++# RUNNING_OCR_LANGS=eng
+diff --git a/.gitignore b/.gitignore
+index 25529c7..e6fac97 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -6,3 +6,6 @@ node_modules/
+ *.sql.bak
+ .DS_Store
+ Thumbs.db
++
++# ภาพหน้าจอการวิ่ง (ข้อมูลส่วนตัว ห้าม commit)
++storage/
+diff --git a/DEVELOPMENT.md b/DEVELOPMENT.md
+index ebd4b83..8d4ed8d 100644
+--- a/DEVELOPMENT.md
++++ b/DEVELOPMENT.md
+@@ -5,7 +5,7 @@
+ | Milestone | สถานะ |
+ |---|---|
+ | 1. โครงสร้าง, migration 007, API dashboard, เมนู, หน้า Dashboard | เสร็จ |
+-| 2. อัปโหลดภาพหน้าจอ, OCR (Tesseract.js), ตรวจและแก้ข้อมูล | ยังไม่เริ่ม |
++| 2. อัปโหลดภาพหน้าจอ, OCR (Tesseract.js), ตรวจและแก้ข้อมูล | เสร็จ (ยังไม่บันทึกกิจกรรม) |
+ | 3. บันทึกกิจกรรม, ตรวจข้อมูลซ้ำ, ประวัติ, รายละเอียด | ยังไม่เริ่ม |
+ | 4. ทดสอบความปลอดภัยและ regression รอบสุดท้าย | ยังไม่เริ่ม |
+ 
+@@ -18,3 +18,18 @@
+ - ยังไม่มีทางเพิ่มกิจกรรมจากหน้าเว็บ Dashboard จึงว่างจนกว่าจะทำ Milestone 2-3 เสร็จ
+ - ตาราง `running_activity_samples`, `running_personal_records`, `running_heart_rate_zones` เลื่อนไป Phase 2
+ - `database/schema.sql` ไม่มีตาราง Finance และ Running ให้สร้างด้วย `npm run db:init`
++
++### Milestone 2: อัปโหลด + OCR + หน้าตรวจ
++- API: `POST /api/running/uploads` (ภาพดิบทีละไฟล์ `?import_id=` เพื่อรวมหลายภาพ), `POST /api/running/ocr`, `GET|DELETE /api/running/imports/:id`, `GET|DELETE /api/running/images/:id`
++- ภาพเก็บที่ `storage/running/` (หรือ `RUNNING_STORAGE_DIR`) ชื่อสุ่ม, ตรวจ magic bytes + decode ด้วย sharp, เข้ารหัสใหม่ (ตัด EXIF/GPS), เสิร์ฟผ่าน API ที่ตรวจเจ้าของเท่านั้น
++- OCR: Tesseract.js ในเครื่อง ไฟล์ภาษาจาก `@tesseract.js-data/eng|tha` (ออฟไลน์), ค่าเริ่มต้น `eng`, ตั้ง `RUNNING_OCR_LANGS=eng+tha` เพื่อเพิ่มไทย; preprocess: ขยาย/ขาวดำ/กลับสีโหมดมืด/normalise/sharpen
++- ผล OCR อยู่ใน `running_import_logs.extracted` สถานะ `review` ยังไม่สร้างกิจกรรมจนกว่าจะยืนยัน (Milestone 3)
++- ทดสอบ: `tests/running-import.test.js` 17 เคส (parser, อัปโหลด/ไฟล์ปลอม/ขนาด/จำนวน, OCR จริงและจำลอง, ยกเลิก, แยกบัญชี, CSRF, ไฟล์กำพร้า)
++- ผล: running + finance + app + hardening 45/45 ผ่าน; `workout.test.js` ล้ม 10 เคสทั้งก่อนและหลังแก้ (ตรวจบน feature/finance-images แล้ว) ไม่เกี่ยวกับ Running
++
++### ข้อจำกัด Milestone 2
++- ยังไม่มีปุ่มยืนยันบันทึก (Milestone 3); ค่าที่แก้ในฟอร์มอยู่ฝั่งเบราว์เซอร์ (`collectDraft()` รอใช้) รีเฟรชหน้าแล้วหาย
++- ยังไม่แก้ภาพเอียง (ใช้เฉพาะ EXIF) และไม่ทำ threshold
++- parser ทดสอบกับภาพจำลองและข้อความตัวอย่าง ยังไม่เคยทดสอบกับภาพ Huawei Health จริง: ชื่อช่อง/เลย์เอาต์ lap อาจต้องปรับ
++- การนำเข้าที่ผู้ใช้ปิดหน้าโดยไม่ยกเลิกจะค้างภาพบนดิสก์ (ควรมีตัวล้างอัตโนมัติใน Milestone 3-4)
++- ไม่ได้เปิดหน้าเว็บทดสอบด้วยเบราว์เซอร์ในรอบนี้ ตรวจเฉพาะ syntax ของ JS และ API
+diff --git a/package-lock.json b/package-lock.json
+index aaab68f..07fb946 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -9,6 +9,8 @@
+       "version": "0.9.0",
+       "license": "UNLICENSED",
+       "dependencies": {
++        "@tesseract.js-data/eng": "^1.0.0",
++        "@tesseract.js-data/tha": "^1.0.0",
+         "bcrypt": "^6.0.0",
+         "chart.js": "^4.6.3",
+         "dotenv": "^17.4.2",
+@@ -17,18 +19,542 @@
+         "express-session": "^1.19.0",
+         "helmet": "^8.3.1",
+         "lucide": "^1.89.0",
+-        "mysql2": "^3.26.6"
++        "mysql2": "^3.26.6",
++        "sharp": "^0.35.6",
++        "tesseract.js": "^7.0.0"
+       },
+       "engines": {
+         "node": ">=20"
+       }
+     },
++    "node_modules/@emnapi/runtime": {
++      "version": "1.11.3",
++      "resolved": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz",
++      "integrity": "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "tslib": "^2.4.0"
++      }
++    },
++    "node_modules/@img/colour": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/@img/colour/-/colour-1.1.0.tgz",
++      "integrity": "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      }
++    },
++    "node_modules/@img/sharp-darwin-arm64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.35.6.tgz",
++      "integrity": "sha512-KYADSb7k/uEBsH4qROTt7d3Kyw/6EhJ7U3cfAnS3lNLahelMWpLkCNkkYQEcC0fvo2B5v4zbRS+iNvcARKS57A==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-darwin-arm64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-darwin-x64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-x64/-/sharp-darwin-x64-0.35.6.tgz",
++      "integrity": "sha512-JmPryNzWaIMVgJp0wtGH9Cnzg2y9iZBCh0ZpydpjX81GrrJ6TV5fdZ2iqY/41dzXZNi7zUfNCrOEO/gyxb9WzA==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-darwin-x64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-freebsd-wasm32": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-freebsd-wasm32/-/sharp-freebsd-wasm32-0.35.6.tgz",
++      "integrity": "sha512-LJKJXPzEEodPm/sxojGM3Hyw+ZRLEyiGWb7kbFSKp45Myu5z6Nz8AtXvPxRPYLqrovf57fVx2vMJjp8QpyK1kw==",
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "freebsd"
++      ],
++      "dependencies": {
++        "@img/sharp-wasm32": "0.35.6"
++      },
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-darwin-arm64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.3.5.tgz",
++      "integrity": "sha512-MJiGpG6czDeMzK6UdnrrCLYJEouGtLtsqiZZK8MOk0i+GPuKQ+lcpt7Hdi28h5Q0PLGpgTSm1AdWtAxSn6CD+A==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-darwin-x64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-x64/-/sharp-libvips-darwin-x64-1.3.5.tgz",
++      "integrity": "sha512-jFJxbGYWkY2heVwjNBMGq0C3p/iXO185mnTXXHmMsSU++/gUJRKRaeyEkNXAMq4/G5S+0wgI9cgJi6uPI+N1xw==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linux-arm": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-arm/-/sharp-libvips-linux-arm-1.3.5.tgz",
++      "integrity": "sha512-rxz62CIW3nu8nVQtjNzLsxU3I590vF3KyD5WIlGAxkFRAF8SRgCxuwJDxMUDFoRXDohHFuBO9l3KNOBY4FfPzQ==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linux-arm64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-arm64/-/sharp-libvips-linux-arm64-1.3.5.tgz",
++      "integrity": "sha512-uobFASVW42cKPBb+Vzk/ISzq9POzJ2BurZFvZqamTctzBxcAHc8mOBg3m+kxywHoDaOFziZeTg6uCcMv3s3vkA==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linux-ppc64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-ppc64/-/sharp-libvips-linux-ppc64-1.3.5.tgz",
++      "integrity": "sha512-GGNQrxW1GlzSrAYU1s0e6Uf8w24xefGnqxdeC5nebMq/3vG5zhn1nejvUOEmCP97K2W8OnE3jkz+mJiYZonR9g==",
++      "cpu": [
++        "ppc64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linux-riscv64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-riscv64/-/sharp-libvips-linux-riscv64-1.3.5.tgz",
++      "integrity": "sha512-GPkVkpYZ0SUIntq4rVW5rdw9MDYCMHnRk4rk7jUb9kyBHaK4hZIyzaco5c4scbcOrihrx00ju2moYIVwaQb76g==",
++      "cpu": [
++        "riscv64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linux-s390x": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-s390x/-/sharp-libvips-linux-s390x-1.3.5.tgz",
++      "integrity": "sha512-euEyiYAiYzQsQaMiD2ozdHIhv6z7zpQAQ/+DF4U+rK+WX5O/HOtoUG4gzE9RDG3SnH14fjmb0doIETOmSXIXnQ==",
++      "cpu": [
++        "s390x"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linux-x64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.3.5.tgz",
++      "integrity": "sha512-3VGDsRGFGVidz6AIeLWYxNlo6yZizVkEr0O3dgex6rsNHtCm6jgIj6bseSfOamn8Nq/Hcw6JZ9TxTT5ASjy+Sg==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linuxmusl-arm64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linuxmusl-arm64/-/sharp-libvips-linuxmusl-arm64-1.3.5.tgz",
++      "integrity": "sha512-9HL8D3phclHet2O7tYDc2iCvXWwK53K2Aq8vAhyRP0sGlaaPkNrjPSIHB0Zv70OV/k2XEOfM/R/TOQZf5YqTuA==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-libvips-linuxmusl-x64": {
++      "version": "1.3.5",
++      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linuxmusl-x64/-/sharp-libvips-linuxmusl-x64-1.3.5.tgz",
++      "integrity": "sha512-jqKulDPZucLJvnGhItA8h48eIiV8NbN5pPhYfv2KOYAA7JhuKSLIyrkhXcSoOpeTGpp6M9ALEPWR3WSD1lWTFg==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-linux-arm": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linux-arm/-/sharp-linux-arm-0.35.6.tgz",
++      "integrity": "sha512-Bt+upJ9wz8U77LRFAX+Js8m4YV77rSJzQaproiujWp+iuGixrb5K7fiB45r4z6Ggr2bNKtwOTAAYz/QwfLtGjw==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linux-arm": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linux-arm64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linux-arm64/-/sharp-linux-arm64-0.35.6.tgz",
++      "integrity": "sha512-XcdFuf3VFqBnbe6GzK2HJVrm4qxZFjvVt7MUO3+kIY2vVVt92/6RgnFlyYPr2jIMMYh2L0u3y6Cu51W+vlDeXg==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linux-arm64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linux-ppc64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linux-ppc64/-/sharp-linux-ppc64-0.35.6.tgz",
++      "integrity": "sha512-kjOL3DyNNtMZp/yMMNjak5F0LrAB0tdkI23mq5vLBqKBbT/z4+Xm3BIt588j/1OIuj2/zT37B6HuuL65KLDUJQ==",
++      "cpu": [
++        "ppc64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linux-ppc64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linux-riscv64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linux-riscv64/-/sharp-linux-riscv64-0.35.6.tgz",
++      "integrity": "sha512-Py3xmzx9Kdfon125Y8mhUxty+8HT002EZvXpO/5ChlBUssL7/wTsdioqe90ssgcKUacBIY6XPWDCNy3ga3vO7g==",
++      "cpu": [
++        "riscv64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linux-riscv64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linux-s390x": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linux-s390x/-/sharp-linux-s390x-0.35.6.tgz",
++      "integrity": "sha512-zaUowlVkx7BNhLh4FwTiR3rPK24BzgdS31V2FBdYZPVPqCjevlWj+UyoEvAjUEsaVAIBBWvJ3ykExLgMAIz/rQ==",
++      "cpu": [
++        "s390x"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linux-s390x": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linux-x64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.35.6.tgz",
++      "integrity": "sha512-z3/TzV7HWy04uyYKJwZPoUIbiKeFhDZCfDbnSs8QidcXNT+EIWm5TqveYCRqcpN3prdZsG4rp58ImdPZXmeKQQ==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linux-x64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linuxmusl-arm64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linuxmusl-arm64/-/sharp-linuxmusl-arm64-0.35.6.tgz",
++      "integrity": "sha512-1Zm1Fls7MArY5PYUDb9NXjm12oKCmhMoT0gd2u+gIzzXURtEe00Z7iBOYmgHmeSOk2vnQt1mQ73wvnRoWLT5Ag==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linuxmusl-arm64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-linuxmusl-x64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-linuxmusl-x64/-/sharp-linuxmusl-x64-0.35.6.tgz",
++      "integrity": "sha512-PW4giS1EckJ9xRssMaqByoapbipIlHqeisneFxzyMfe6DzWm7l0n7P/6pYXisNKVG0YCLpGi2O7SHlap0qn7Fg==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-libvips-linuxmusl-x64": "1.3.5"
++      }
++    },
++    "node_modules/@img/sharp-wasm32": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.6.tgz",
++      "integrity": "sha512-rHnklXQRJbyqcbSXK6mKSep9M9XM70xtiYQfwmlgzlWDgXutzvDXRL8Si2lYleuypW1VENqZoupsiKJEaS0kjg==",
++      "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
++      "optional": true,
++      "dependencies": {
++        "@emnapi/runtime": "^1.11.3"
++      },
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-webcontainers-wasm32": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-webcontainers-wasm32/-/sharp-webcontainers-wasm32-0.35.6.tgz",
++      "integrity": "sha512-N7Bw58M1wpNGLdW7i0PQ79Mrp9btFePJEee68kD1ucxBcMbEwbQHGrzClqDZ1S7eNDK5LuSqs661VwW9LilAlA==",
++      "cpu": [
++        "wasm32"
++      ],
++      "license": "Apache-2.0",
++      "optional": true,
++      "dependencies": {
++        "@img/sharp-wasm32": "0.35.6"
++      },
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-win32-arm64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-win32-arm64/-/sharp-win32-arm64-0.35.6.tgz",
++      "integrity": "sha512-KpzGhqW+gri4DQI2qWNSWFluXyX6Ads+9I+zAvfTzBJGPV77M8fx7pNSrt/U9LiYpgQwLFxINl0QpKckYD5h3A==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "Apache-2.0 AND LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-win32-ia32": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-win32-ia32/-/sharp-win32-ia32-0.35.6.tgz",
++      "integrity": "sha512-c/6yly6sQDY0C4f95WJ798K6pkzVETMrxCoWeaZAS7G/GKdQAgJXZZ410KhTle0xsmVYn1APJgiuSERRIgX4FQ==",
++      "cpu": [
++        "ia32"
++      ],
++      "license": "Apache-2.0 AND LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": "^20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
++    "node_modules/@img/sharp-win32-x64": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.6.tgz",
++      "integrity": "sha512-EUgDbmorr4LYwGXHxhioVad3HkCu3kFVuuDzIQqEKrk6XwOCxXEIgqQchMdZpzfb1rnWLa/jDlC2ZLU5hz6zNQ==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "Apache-2.0 AND LGPL-3.0-or-later",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      }
++    },
+     "node_modules/@kurkle/color": {
+       "version": "0.6.6",
+       "resolved": "https://registry.npmjs.org/@kurkle/color/-/color-0.6.6.tgz",
+       "integrity": "sha512-Bd1NjGyoe27ExXRIBu13YymFP6k/wFxpUkX97Z3RlofLFV43nECB2G8vETZzcZzz2Ct2oRzwYElX65lxyi5UNg==",
+       "license": "MIT"
+     },
++    "node_modules/@tesseract.js-data/eng": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/@tesseract.js-data/eng/-/eng-1.0.0.tgz",
++      "integrity": "sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==",
++      "license": "MIT"
++    },
++    "node_modules/@tesseract.js-data/tha": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/@tesseract.js-data/tha/-/tha-1.0.0.tgz",
++      "integrity": "sha512-0OzEL5P9b0PLukjrUbQUJFWC41V6Ti/Cxgm7pFJ6btk3IPS3EZc2PPjji7eFzbc/Zf7LDKxkzvlW1nd0NmrEug==",
++      "license": "MIT"
++    },
+     "node_modules/@types/node": {
+       "version": "26.6.12",
+       "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.12.tgz",
+@@ -75,6 +601,12 @@
+         "node": ">= 18"
+       }
+     },
++    "node_modules/bmp-js": {
++      "version": "0.1.0",
++      "resolved": "https://registry.npmjs.org/bmp-js/-/bmp-js-0.1.0.tgz",
++      "integrity": "sha512-vHdS19CnY3hwiNdkaqk93DvjVLfbEcI8mys4UjuWrlX1haDmroo8o4xCzh4wD6DGV6HxRCyauwhHRqMTfERtjw==",
++      "license": "MIT"
++    },
+     "node_modules/body-parser": {
+       "version": "2.4.0",
+       "resolved": "https://registry.npmjs.org/body-parser/-/body-parser-2.4.0.tgz",
+@@ -219,6 +751,15 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/detect-libc": {
++      "version": "2.1.2",
++      "resolved": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
++      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=8"
++      }
++    },
+     "node_modules/dotenv": {
+       "version": "17.4.2",
+       "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-17.4.2.tgz",
+@@ -593,6 +1134,12 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/idb-keyval": {
++      "version": "6.3.0",
++      "resolved": "https://registry.npmjs.org/idb-keyval/-/idb-keyval-6.3.0.tgz",
++      "integrity": "sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow==",
++      "license": "Apache-2.0"
++    },
+     "node_modules/inherits": {
+       "version": "2.0.4",
+       "resolved": "https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz",
+@@ -629,6 +1176,12 @@
+       "integrity": "sha512-Ks/IoX00TtClbGQr4TWXemAnktAQvYB7HzcCxDGqEZU6oCmb2INHuOoKxbtR+HFkmYWBKv/dOZtGRiAjDhj92g==",
+       "license": "MIT"
+     },
++    "node_modules/is-url": {
++      "version": "1.2.4",
++      "resolved": "https://registry.npmjs.org/is-url/-/is-url-1.2.4.tgz",
++      "integrity": "sha512-ITvGim8FhRiYe4IQ5uHSkj7pVaPDrCTkNd3yq3cV7iZAcJdHTUMPMEHcqSOy9xZ9qFenQCvi+2wjH9a1nXqHww==",
++      "license": "MIT"
++    },
+     "node_modules/long": {
+       "version": "5.3.2",
+       "resolved": "https://registry.npmjs.org/long/-/long-5.3.2.tgz",
+@@ -766,6 +1319,26 @@
+         "node": "^18 || ^20 || >= 21"
+       }
+     },
++    "node_modules/node-fetch": {
++      "version": "2.7.0",
++      "resolved": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
++      "integrity": "sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==",
++      "license": "MIT",
++      "dependencies": {
++        "whatwg-url": "^5.0.0"
++      },
++      "engines": {
++        "node": "4.x || >=6.0.0"
++      },
++      "peerDependencies": {
++        "encoding": "^0.1.0"
++      },
++      "peerDependenciesMeta": {
++        "encoding": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/node-gyp-build": {
+       "version": "4.8.4",
+       "resolved": "https://registry.npmjs.org/node-gyp-build/-/node-gyp-build-4.8.4.tgz",
+@@ -823,6 +1396,15 @@
+         "wrappy": "1"
+       }
+     },
++    "node_modules/opencollective-postinstall": {
++      "version": "2.0.3",
++      "resolved": "https://registry.npmjs.org/opencollective-postinstall/-/opencollective-postinstall-2.0.3.tgz",
++      "integrity": "sha512-8AV/sCtuzUeTo8gQK5qDZzARrulB3egtLzFgteqB2tcT4Mw7B8Kt7JcDHmltjz6FOAHsvTevk70gZEbhM4ZS9Q==",
++      "license": "MIT",
++      "bin": {
++        "opencollective-postinstall": "index.js"
++      }
++    },
+     "node_modules/parseurl": {
+       "version": "1.3.3",
+       "resolved": "https://registry.npmjs.org/parseurl/-/parseurl-1.3.3.tgz",
+@@ -912,6 +1494,12 @@
+         "node": ">= 0.10"
+       }
+     },
++    "node_modules/regenerator-runtime": {
++      "version": "0.13.11",
++      "resolved": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.13.11.tgz",
++      "integrity": "sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg==",
++      "license": "MIT"
++    },
+     "node_modules/router": {
+       "version": "2.3.0",
+       "resolved": "https://registry.npmjs.org/router/-/router-2.3.0.tgz",
+@@ -958,6 +1546,18 @@
+       "integrity": "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==",
+       "license": "MIT"
+     },
++    "node_modules/semver": {
++      "version": "7.8.6",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
++      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
++      "license": "ISC",
++      "bin": {
++        "semver": "bin/semver.js"
++      },
++      "engines": {
++        "node": ">=10"
++      }
++    },
+     "node_modules/send": {
+       "version": "1.2.1",
+       "resolved": "https://registry.npmjs.org/send/-/send-1.2.1.tgz",
+@@ -1009,6 +1609,55 @@
+       "integrity": "sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw==",
+       "license": "ISC"
+     },
++    "node_modules/sharp": {
++      "version": "0.35.6",
++      "resolved": "https://registry.npmjs.org/sharp/-/sharp-0.35.6.tgz",
++      "integrity": "sha512-6MTx2/BiKtKIqmYG49Rovjaw9pSk/CM8w4Dy6gMCPFKw+ZpK/icwIJQnEGlkIzCR+HS4arUBzxNM6sE9CgNyeA==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@img/colour": "^1.1.0",
++        "detect-libc": "^2.1.2",
++        "semver": "^7.8.6"
++      },
++      "engines": {
++        "node": ">=20.9.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/libvips"
++      },
++      "optionalDependencies": {
++        "@img/sharp-darwin-arm64": "0.35.6",
++        "@img/sharp-darwin-x64": "0.35.6",
++        "@img/sharp-freebsd-wasm32": "0.35.6",
++        "@img/sharp-libvips-darwin-arm64": "1.3.5",
++        "@img/sharp-libvips-darwin-x64": "1.3.5",
++        "@img/sharp-libvips-linux-arm": "1.3.5",
++        "@img/sharp-libvips-linux-arm64": "1.3.5",
++        "@img/sharp-libvips-linux-ppc64": "1.3.5",
++        "@img/sharp-libvips-linux-riscv64": "1.3.5",
++        "@img/sharp-libvips-linux-s390x": "1.3.5",
++        "@img/sharp-libvips-linux-x64": "1.3.5",
++        "@img/sharp-libvips-linuxmusl-arm64": "1.3.5",
++        "@img/sharp-libvips-linuxmusl-x64": "1.3.5",
++        "@img/sharp-linux-arm": "0.35.6",
++        "@img/sharp-linux-arm64": "0.35.6",
++        "@img/sharp-linux-ppc64": "0.35.6",
++        "@img/sharp-linux-riscv64": "0.35.6",
++        "@img/sharp-linux-s390x": "0.35.6",
++        "@img/sharp-linux-x64": "0.35.6",
++        "@img/sharp-linuxmusl-arm64": "0.35.6",
++        "@img/sharp-linuxmusl-x64": "0.35.6",
++        "@img/sharp-webcontainers-wasm32": "0.35.6",
++        "@img/sharp-win32-arm64": "0.35.6",
++        "@img/sharp-win32-ia32": "0.35.6",
++        "@img/sharp-win32-x64": "0.35.6"
++      },
++      "peerDependenciesMeta": {
++        "@types/node": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/side-channel": {
+       "version": "1.1.1",
+       "resolved": "https://registry.npmjs.org/side-channel/-/side-channel-1.1.1.tgz",
+@@ -1105,6 +1754,30 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/tesseract.js": {
++      "version": "7.0.0",
++      "resolved": "https://registry.npmjs.org/tesseract.js/-/tesseract.js-7.0.0.tgz",
++      "integrity": "sha512-exPBkd+z+wM1BuMkx/Bjv43OeLBxhL5kKWsz/9JY+DXcXdiBjiAch0V49QR3oAJqCaL5qURE0vx9Eo+G5YE7mA==",
++      "hasInstallScript": true,
++      "license": "Apache-2.0",
++      "dependencies": {
++        "bmp-js": "^0.1.0",
++        "idb-keyval": "^6.2.0",
++        "is-url": "^1.2.4",
++        "node-fetch": "^2.6.9",
++        "opencollective-postinstall": "^2.0.3",
++        "regenerator-runtime": "^0.13.3",
++        "tesseract.js-core": "^7.0.0",
++        "wasm-feature-detect": "^1.8.0",
++        "zlibjs": "^0.3.1"
++      }
++    },
++    "node_modules/tesseract.js-core": {
++      "version": "7.0.0",
++      "resolved": "https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-7.0.0.tgz",
++      "integrity": "sha512-WnNH518NzmbSq9zgTPeoF8c+xmilS8rFIl1YKbk/ptuuc7p6cLNELNuPAzcmsYw450ca6bLa8j3t0VAtq435Vw==",
++      "license": "Apache-2.0"
++    },
+     "node_modules/toidentifier": {
+       "version": "1.0.1",
+       "resolved": "https://registry.npmjs.org/toidentifier/-/toidentifier-1.0.1.tgz",
+@@ -1114,6 +1787,19 @@
+         "node": ">=0.6"
+       }
+     },
++    "node_modules/tr46": {
++      "version": "0.0.3",
++      "resolved": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz",
++      "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==",
++      "license": "MIT"
++    },
++    "node_modules/tslib": {
++      "version": "2.9.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
++      "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
++      "license": "0BSD",
++      "optional": true
++    },
+     "node_modules/type-is": {
+       "version": "2.1.0",
+       "resolved": "https://registry.npmjs.org/type-is/-/type-is-2.1.0.tgz",
+@@ -1169,11 +1855,42 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/wasm-feature-detect": {
++      "version": "1.10.1",
++      "resolved": "https://registry.npmjs.org/wasm-feature-detect/-/wasm-feature-detect-1.10.1.tgz",
++      "integrity": "sha512-+wz9+WpMKgQ7H1tm41nJbFwAvwX4DqY0jNY8Blw5Qe6hHg1yhCJ+AqU0R4lgX7p3pyo8irYIl1+mMNoBwSj2Zg==",
++      "license": "Apache-2.0"
++    },
++    "node_modules/webidl-conversions": {
++      "version": "3.0.1",
++      "resolved": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz",
++      "integrity": "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==",
++      "license": "BSD-2-Clause"
++    },
++    "node_modules/whatwg-url": {
++      "version": "5.0.0",
++      "resolved": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz",
++      "integrity": "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==",
++      "license": "MIT",
++      "dependencies": {
++        "tr46": "~0.0.3",
++        "webidl-conversions": "^3.0.0"
++      }
++    },
+     "node_modules/wrappy": {
+       "version": "1.0.2",
+       "resolved": "https://registry.npmjs.org/wrappy/-/wrappy-1.0.2.tgz",
+       "integrity": "sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==",
+       "license": "ISC"
++    },
++    "node_modules/zlibjs": {
++      "version": "0.3.1",
++      "resolved": "https://registry.npmjs.org/zlibjs/-/zlibjs-0.3.1.tgz",
++      "integrity": "sha512-+J9RrgTKOmlxFSDHo0pI1xM6BLVUv+o0ZT9ANtCxGkjIVCCUdx9alUF8Gm+dGLKbkkkidWIHFDZHDMpfITt4+w==",
++      "license": "MIT",
++      "engines": {
++        "node": "*"
++      }
+     }
+   }
+ }
+diff --git a/package.json b/package.json
+index 2a0e46d..90e3722 100644
+--- a/package.json
++++ b/package.json
+@@ -12,10 +12,12 @@
+     "db:seed": "node scripts/seed.js",
+     "user:admin": "node scripts/user.js admin",
+     "user:reset": "node scripts/user.js reset",
+-    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js tests/running.test.js"
++    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js tests/running.test.js tests/running-import.test.js"
+   },
+   "license": "UNLICENSED",
+   "dependencies": {
++    "@tesseract.js-data/eng": "^1.0.0",
++    "@tesseract.js-data/tha": "^1.0.0",
+     "bcrypt": "^6.0.0",
+     "chart.js": "^4.6.3",
+     "dotenv": "^17.4.2",
+@@ -24,7 +26,9 @@
+     "express-session": "^1.19.0",
+     "helmet": "^8.3.1",
+     "lucide": "^1.89.0",
+-    "mysql2": "^3.26.6"
++    "mysql2": "^3.26.6",
++    "sharp": "^0.35.6",
++    "tesseract.js": "^7.0.0"
+   },
+   "private": true,
+   "type": "commonjs",
+diff --git a/public/index.html b/public/index.html
+index f7acbd0..0722852 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -492,6 +492,61 @@
+         </div>
+       </section>
+ 
++      <section id="running-upload-page" hidden>
++        <div id="run-up-step" class="stack">
++          <article class="card stack">
++            <h2><i data-lucide="upload"></i>อัปโหลดภาพหน้าจอการวิ่ง</h2>
++            <p class="muted note">เลือกภาพจาก Huawei Health ได้หลายภาพต่อการวิ่งหนึ่งครั้ง (JPG, PNG, WebP ไม่เกิน 8 MB ต่อภาพ สูงสุด 6 ภาพ) ระบบอ่านข้อความในเครื่องนี้เอง ไม่ส่งภาพออกอินเทอร์เน็ต</p>
++            <label id="run-drop" class="run-drop" for="run-files">
++              <i data-lucide="image-plus"></i>
++              <strong>แตะเพื่อเลือกภาพ หรือลากไฟล์มาวางที่นี่</strong>
++              <span class="muted">ภาพจะแสดงตัวอย่างก่อนอัปโหลด</span>
++            </label>
++            <input id="run-files" class="run-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
++            <ul id="run-previews" class="run-previews"></ul>
++            <p id="run-up-message" class="form-message" role="alert"></p>
++            <div id="run-progress" hidden>
++              <progress id="run-progress-bar" max="100"></progress>
++              <p id="run-progress-text" class="muted note" role="status"></p>
++            </div>
++            <div class="toolbar">
++              <button type="button" class="primary" id="run-start" disabled><i data-lucide="scan-text"></i>อ่านข้อมูลจากภาพ</button>
++              <button type="button" id="run-clear" disabled><i data-lucide="x"></i>ล้างภาพทั้งหมด</button>
++            </div>
++          </article>
++        </div>
++
++        <div id="run-review-step" class="stack" hidden>
++          <article class="card stack">
++            <h2><i data-lucide="clipboard-check"></i>ตรวจข้อมูลที่อ่านได้</h2>
++            <p class="muted note">ระบบอ่านจากภาพโดยอัตโนมัติ อาจผิดพลาดได้ ช่องที่อ่านไม่ได้จะเว้นว่าง ไม่มีการเดาค่า ตรวจกับภาพต้นฉบับแล้วแก้ไขได้ ยังไม่มีอะไรถูกบันทึกจนกว่าคุณจะยืนยัน</p>
++            <ul id="run-review-warnings" class="run-warnings"></ul>
++            <div id="run-review-images" class="run-review-images"></div>
++          </article>
++          <form id="run-review-form" class="card stack" novalidate>
++            <div id="run-review-fields" class="stack"></div>
++            <h3>Lap</h3>
++            <p id="run-laps-empty" class="muted note">ไม่พบข้อมูล lap ในภาพ</p>
++            <div class="run-laps-wrap" id="run-laps-wrap" hidden>
++              <table class="run-laps">
++                <thead><tr><th>#</th><th>ระยะ (กม.)</th><th>เวลา</th><th>Pace (/กม.)</th><th>HR</th><th></th></tr></thead>
++                <tbody id="run-laps"></tbody>
++              </table>
++            </div>
++            <details class="run-ocr-text">
++              <summary>ข้อความ OCR ต้นฉบับ</summary>
++              <div id="run-ocr-text" class="stack"></div>
++            </details>
++            <p id="run-review-message" class="form-message" role="alert"></p>
++            <p class="muted note">การบันทึกเป็นกิจกรรม (พร้อมตรวจรายการซ้ำ) จะเปิดใช้ใน Milestone 3 ตอนนี้ตรวจและแก้ค่าได้ หรือยกเลิกการนำเข้า</p>
++            <div class="toolbar">
++              <button type="button" id="run-rerun"><i data-lucide="refresh-cw"></i>อ่านภาพอีกครั้ง</button>
++              <button type="button" id="run-cancel"><i data-lucide="trash-2"></i>ยกเลิกการนำเข้า</button>
++            </div>
++          </form>
++        </div>
++      </section>
++
+       <section id="members-page" class="settings" hidden>
+         <article class="card">
+           <h2>สมาชิกทั้งหมด</h2>
+diff --git a/public/js/modules/running/dashboard.js b/public/js/modules/running/dashboard.js
+index c57439b..6e5b22f 100644
+--- a/public/js/modules/running/dashboard.js
++++ b/public/js/modules/running/dashboard.js
+@@ -64,7 +64,7 @@ function render(data) {
+   $('#running-empty').hidden = !empty;
+   $('#running-empty-text').textContent = allTime.activities
+     ? 'ไม่มีการวิ่งในช่วงนี้ ลองเลือกช่วงเวลาอื่น'
+-    : 'ยังไม่มีข้อมูลการวิ่ง การอัปโหลดภาพหน้าจอจะมาในขั้นถัดไป';
++    : 'ยังไม่มีข้อมูลการวิ่ง เริ่มจากเมนู "อัปโหลดกิจกรรม"';
+   $('#running-stats').hidden = empty;
+   if (empty) return;
+ 
+diff --git a/public/js/modules/running/index.js b/public/js/modules/running/index.js
+index ca14268..bce5a15 100644
+--- a/public/js/modules/running/index.js
++++ b/public/js/modules/running/index.js
+@@ -1,5 +1,6 @@
+ // โมดูล Running: ลงทะเบียนหน้าและเมนูของแอปนี้
+ import { showRunningDashboard } from './dashboard.js';
++import { showRunningUpload } from './upload.js';
+ 
+ export default {
+   id: 'running',
+@@ -8,5 +9,6 @@ export default {
+   description: 'ระยะวิ่ง pace heart rate และพัฒนาการ',
+   pages: {
+     running: { title: 'Running Dashboard', section: 'running-page', icon: 'footprints', load: () => showRunningDashboard() },
++    'running-upload': { title: 'อัปโหลดกิจกรรม', section: 'running-upload-page', icon: 'upload', load: () => showRunningUpload() },
+   },
+ };
+diff --git a/public/js/modules/running/review.js b/public/js/modules/running/review.js
+new file mode 100644
+index 0000000..988c17c
+--- /dev/null
++++ b/public/js/modules/running/review.js
+@@ -0,0 +1,207 @@
++// หน้าตรวจผล OCR: ภาพต้นฉบับ ค่าที่อ่านได้ ความมั่นใจ ช่องที่ขาด คำเตือน และข้อความ OCR ดิบ
++// ทุกช่องแก้ได้ ค่าที่ว่างคือ "ไม่มีข้อมูล" (NULL) ไม่มีการเติมให้เอง
++import { api } from '../../api.js';
++import { $, el, icons } from '../../ui.js';
++
++// kind: date | time | km | clock | pace | int | dec1
++const GROUPS = [
++  ['ข้อมูลกิจกรรม', [
++    ['activity_date', 'วันที่', 'date'], ['start_time', 'เวลาเริ่ม', 'time'], ['distance_m', 'ระยะทาง (กม.)', 'km'],
++    ['duration_s', 'เวลารวม (ชม:นาที:วินาที)', 'clock'], ['calories_kcal', 'แคลอรี่ (kcal)', 'int'],
++  ]],
++  ['Pace', [['avg_pace_s_km', 'Pace เฉลี่ย (นาที:วินาที /กม.)', 'pace'], ['best_pace_s_km', 'Pace ดีที่สุด (/กม.)', 'pace']]],
++  ['Heart rate', [['avg_hr', 'HR เฉลี่ย (bpm)', 'int'], ['max_hr', 'HR สูงสุด (bpm)', 'int']]],
++  ['Running dynamics', [
++    ['avg_cadence', 'Cadence เฉลี่ย (spm)', 'int'], ['max_cadence', 'Cadence สูงสุด (spm)', 'int'],
++    ['stride_length_cm', 'ความยาวก้าว (ซม.)', 'int'], ['elevation_gain_m', 'ความสูงสะสม (ม.)', 'int'],
++  ]],
++  ['Performance', [
++    ['vo2max', 'VO2max', 'dec1'], ['training_effect', 'Training Effect', 'dec1'],
++    ['aerobic_te', 'Aerobic TE', 'dec1'], ['anaerobic_te', 'Anaerobic TE', 'dec1'],
++  ]],
++];
++
++const two = (n) => String(n).padStart(2, '0');
++const toClock = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`);
++
++const FORMAT = {
++  date: (v) => v, time: (v) => v.slice(0, 5), km: (v) => String(v / 1000), clock: toClock, pace: toClock,
++  int: String, dec1: String,
++};
++
++/** ข้อความในช่อง → ค่าหน่วยกลาง; '' = null; ผิดรูปแบบ = undefined */
++function parse(kind, text) {
++  const value = text.trim();
++  if (!value) return null;
++  switch (kind) {
++    case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
++    case 'time': return /^\d{2}:\d{2}$/.test(value) ? `${value}:00` : undefined;
++    case 'km': return /^\d{1,3}([.,]\d{1,3})?$/.test(value) ? Math.round(Number(value.replace(',', '.')) * 1000) : undefined;
++    case 'clock': case 'pace': {
++      const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/.exec(value);
++      if (!m || Number(m[3]) > 59 || (m[1] !== undefined && Number(m[2]) > 59)) return undefined;
++      return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
++    }
++    case 'int': return /^\d{1,5}$/.test(value) ? Number(value) : undefined;
++    case 'dec1': return /^\d{1,2}([.,]\d)?$/.test(value) ? Number(value.replace(',', '.')) : undefined;
++    default: return undefined;
++  }
++}
++
++let current = null;
++let callbacks = {};
++let edited = new Set();
++
++const confidenceBadge = (field, threshold) => {
++  if (field.confidence === null || field.confidence === undefined) return null;
++  const low = field.confidence < threshold;
++  return el('span', { class: `badge${low ? ' danger' : ''}`, title: 'ความมั่นใจของ OCR สำหรับค่านี้' },
++    `${low ? 'มั่นใจต่ำ ' : 'มั่นใจ '}${Math.round(field.confidence)}%`);
++};
++
++function fieldRow([key, label, kind]) {
++  const field = current.extracted.fields[key];
++  const warnings = current.extracted.warnings.filter((w) => w.field === key);
++  const input = el('input', {
++    id: `run-f-${key}`, name: key, 'data-kind': kind,
++    type: kind === 'date' ? 'date' : kind === 'time' ? 'time' : 'text',
++    inputmode: ['km', 'dec1'].includes(kind) ? 'decimal' : ['int'].includes(kind) ? 'numeric' : undefined,
++    autocomplete: 'off',
++    value: field ? FORMAT[kind](field.value) : '',
++  });
++  const status = el('span', { class: 'run-status' });
++  const note = el('small', { class: 'run-warn' }, warnings.map((w) => w.message).join(' · '));
++  const refresh = () => {
++    const isEdited = edited.has(key);
++    const empty = input.value.trim() === '';
++    status.replaceChildren(
++      ...(isEdited ? [el('span', { class: 'badge' }, 'แก้ไขโดยคุณ')]
++        : field ? [confidenceBadge(field, current.extracted.low_confidence_below)]
++          : [el('span', { class: 'badge' }, empty ? 'ไม่พบในภาพ' : 'กรอกเอง')]),
++    );
++    note.hidden = isEdited || !warnings.length; // คำเตือนเดิมเป็นของค่าที่อ่านมา ไม่ใช่ค่าที่แก้แล้ว
++    input.setAttribute('aria-invalid', String(parse(kind, input.value) === undefined));
++  };
++  input.addEventListener('input', () => { edited.add(key); refresh(); });
++  refresh();
++  const clear = el('button', {
++    type: 'button', class: 'icon', title: 'ล้างค่าช่องนี้', 'aria-label': `ล้างค่า ${label}`,
++    onclick: () => { input.value = ''; edited.add(key); refresh(); input.focus(); },
++  }, el('i', { 'data-lucide': 'eraser' }));
++  const labelNode = el('label', { for: `run-f-${key}`, class: 'run-field' },
++    el('span', {}, label, ' ', status), el('div', { class: 'run-input' }, input, clear), note);
++  return labelNode;
++}
++
++function lapRow(lap, index) {
++  const cell = (kind, value, label) => {
++    const input = el('input', { 'data-kind': kind, type: 'text', 'aria-label': `${label} lap ${lap.lap_number}`, value: value === null ? '' : FORMAT[kind](value), autocomplete: 'off' });
++    return el('td', {}, input);
++  };
++  return el('tr', { 'data-lap': index },
++    el('td', {}, String(lap.lap_number)),
++    cell('km', lap.distance_m, 'ระยะ'), cell('clock', lap.duration_s, 'เวลา'), cell('pace', lap.pace_s_km, 'pace'), cell('int', lap.avg_hr, 'HR'),
++    el('td', {}, el('button', {
++      type: 'button', class: 'icon', title: 'ลบ lap นี้', 'aria-label': `ลบ lap ${lap.lap_number}`,
++      onclick: (event) => { event.currentTarget.closest('tr').remove(); syncLapsVisibility(); },
++    }, el('i', { 'data-lucide': 'x' }))));
++}
++
++function syncLapsVisibility() {
++  const rows = $('#run-laps').children.length;
++  $('#run-laps-wrap').hidden = rows === 0;
++  $('#run-laps-empty').hidden = rows !== 0;
++}
++
++/** ค่าปัจจุบันในฟอร์มเป็นหน่วยกลาง (Milestone 3 ใช้ส่งยืนยัน); คืน { values, laps, errors } */
++export function collectDraft() {
++  const values = {};
++  const errors = {};
++  for (const input of $('#run-review-fields').querySelectorAll('input[name]')) {
++    const parsed = parse(input.dataset.kind, input.value);
++    if (parsed === undefined) errors[input.name] = 'รูปแบบไม่ถูกต้อง'; else values[input.name] = parsed;
++  }
++  const laps = [...$('#run-laps').children].map((row) => {
++    const [number, ...inputs] = row.children;
++    const [distance, duration, pace, hr] = [...inputs].slice(0, 4).map((td) => td.querySelector('input'));
++    return {
++      lap_number: Number(number.textContent),
++      distance_m: parse('km', distance.value), duration_s: parse('clock', duration.value),
++      pace_s_km: parse('pace', pace.value), avg_hr: parse('int', hr.value),
++    };
++  });
++  return { values, laps, errors };
++}
++
++function render() {
++  const { extracted, images, error_message: error } = current;
++  const threshold = extracted.low_confidence_below;
++  const general = extracted.warnings.filter((w) => !w.field || w.field === 'laps');
++  $('#run-review-warnings').replaceChildren(
++    ...(extracted.missing.length ? [el('li', {}, `ไม่พบ ${extracted.missing.length} ช่องในภาพ (เว้นว่างไว้ ไม่มีการเดาค่า)`)] : []),
++    ...general.map((w) => el('li', {}, w.message)),
++    ...(error ? [el('li', {}, error)] : []),
++  );
++  $('#run-review-warnings').hidden = !$('#run-review-warnings').children.length;
++  $('#run-review-images').replaceChildren(...images.map((image, i) => el('figure', {},
++    el('img', { src: `/api/running/images/${image.id}`, alt: `ภาพหน้าจอ ${i + 1}`, loading: 'lazy' }),
++    el('figcaption', { class: 'muted note' }, `ภาพ ${i + 1}`, image.ocr_confidence === null ? '' : ` · OCR มั่นใจ ${Math.round(image.ocr_confidence)}%`))));
++
++  $('#run-review-fields').replaceChildren(...GROUPS.map(([title, rows]) => el('fieldset', { class: 'run-group' },
++    el('legend', {}, title), el('div', { class: 'run-group-grid' }, rows.map(fieldRow)))));
++  $('#run-laps').replaceChildren(...extracted.laps.map(lapRow));
++  syncLapsVisibility();
++  $('#run-ocr-text').replaceChildren(...images.map((image, i) => el('div', {},
++    el('strong', {}, `ภาพ ${i + 1}`), el('pre', { class: 'run-pre' }, image.ocr_text || '(ไม่มีข้อความ)'))));
++  void threshold;
++  icons();
++}
++
++export function showReview(data, handlers = {}) {
++  current = data;
++  callbacks = handlers;
++  edited = new Set();
++  $('#run-review-message').textContent = '';
++  $('#run-review-step').hidden = false;
++  if (data.extracted) render();
++  window.scrollTo({ top: 0 });
++}
++
++export function hideReview() {
++  current = null;
++  $('#run-review-step').hidden = true;
++}
++
++async function rerun() {
++  const button = $('#run-rerun');
++  button.disabled = true;
++  $('#run-review-message').textContent = '';
++  try {
++    // ถามก่อนทิ้งค่าที่แก้ไว้: อ่านใหม่จะแทนที่ผลที่ยังไม่ได้ยืนยัน
++    if (edited.size && !window.confirm('อ่านภาพอีกครั้งจะแทนที่ค่าที่คุณแก้ไว้ ต้องการต่อหรือไม่?')) return;
++    const { import: data } = await api('POST', '/running/ocr', { import_id: current.id });
++    showReview(data, callbacks);
++  } catch (error) {
++    $('#run-review-message').textContent = error.message;
++  } finally {
++    button.disabled = false;
++  }
++}
++
++async function cancel() {
++  if (!window.confirm('ยกเลิกการนำเข้านี้? ภาพและผลที่อ่านได้จะถูกลบ')) return;
++  const button = $('#run-cancel');
++  button.disabled = true;
++  try {
++    await api('DELETE', `/running/imports/${current.id}`);
++    callbacks.onDone?.();
++  } catch (error) {
++    $('#run-review-message').textContent = error.message;
++  } finally {
++    button.disabled = false;
++  }
++}
++
++$('#run-rerun').addEventListener('click', rerun);
++$('#run-cancel').addEventListener('click', cancel);
++$('#run-review-form').addEventListener('submit', (event) => event.preventDefault());
+diff --git a/public/js/modules/running/styles.css b/public/js/modules/running/styles.css
+index 00610e1..ca391d3 100644
+--- a/public/js/modules/running/styles.css
++++ b/public/js/modules/running/styles.css
+@@ -11,3 +11,35 @@
+   #running-page .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+   #running-headline dd { font-size: 1.6rem; }
+ }
++
++/* ---------- อัปโหลดและตรวจผล OCR ---------- */
++#running-upload-page { --running: #ff8a4c; display: flex; flex-direction: column; gap: 16px; }
++.run-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 16px; text-align: center; cursor: pointer;
++  border: 2px dashed var(--border); border-radius: 12px; background: var(--raised); }
++.run-drop:hover, .run-drop.over { border-color: var(--running); }
++.run-drop > i { color: var(--running); width: 32px; height: 32px; }
++.run-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
++.run-file-input:focus-visible + .run-previews, .run-drop:focus-within { outline: 2px solid var(--running); outline-offset: 2px; }
++.run-previews { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
++.run-preview { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
++.run-preview img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: var(--raised); }
++.run-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++#run-progress-bar { width: 100%; accent-color: var(--running); }
++.run-warnings { list-style: none; padding: 10px 12px; border-left: 3px solid var(--running); background: var(--raised); border-radius: 6px; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
++.run-review-images { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
++.run-review-images figure { flex: 0 0 auto; max-width: 260px; }
++.run-review-images img { width: 100%; max-height: 420px; object-fit: contain; border-radius: 8px; background: var(--raised); }
++.run-group { border: 1px solid var(--border); border-radius: 10px; padding: 12px; min-width: 0; }
++.run-group legend { padding: 0 6px; color: var(--running); font-weight: 600; }
++.run-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
++.run-field > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
++.run-input { display: flex; gap: 4px; align-items: center; }
++.run-input input { flex: 1; min-width: 0; }
++.run-input input[aria-invalid="true"] { border-color: var(--danger); }
++.run-warn { color: var(--running) !important; }
++.run-laps-wrap { overflow-x: auto; }
++.run-laps { width: 100%; border-collapse: collapse; min-width: 480px; }
++.run-laps th, .run-laps td { padding: 4px; text-align: left; }
++.run-laps input { width: 100%; min-width: 64px; }
++.run-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; padding: 10px; background: var(--raised); border-radius: 8px; max-height: 280px; overflow: auto; }
++.run-ocr-text summary { cursor: pointer; padding: 6px 0; }
+diff --git a/public/js/modules/running/upload.js b/public/js/modules/running/upload.js
+new file mode 100644
+index 0000000..7df3512
+--- /dev/null
++++ b/public/js/modules/running/upload.js
+@@ -0,0 +1,136 @@
++// อัปโหลดภาพหน้าจอ (เลือกไฟล์/ลากวาง/พรีวิว/ลบ) → OCR → หน้าตรวจ (review.js)
++import { api } from '../../api.js';
++import { $, el, icons, num } from '../../ui.js';
++import { showReview, hideReview } from './review.js';
++
++const MAX_BYTES = 8 * 1024 * 1024;
++const MAX_FILES = 6;
++const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
++
++let selected = []; // { id, file, type, preview }
++let busy = false;
++let nextId = 1;
++
++const message = (text) => { $('#run-up-message').textContent = text || ''; };
++
++/** ดูชนิดไฟล์จากเนื้อหาจริง ไม่เชื่อนามสกุล/ชนิดที่เบราว์เซอร์แจ้ง (server ตรวจซ้ำอีกชั้น) */
++async function sniff(file) {
++  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
++  const ascii = (from, to) => String.fromCharCode(...bytes.slice(from, to));
++  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
++  if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png';
++  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
++  return null;
++}
++
++const readPreview = (file) => new Promise((resolve) => {
++  const reader = new FileReader();
++  reader.onload = () => resolve(reader.result); // data: URL (CSP ไม่อนุญาต blob:)
++  reader.onerror = () => resolve('');
++  reader.readAsDataURL(file);
++});
++
++const size = (bytes) => (bytes >= 1024 * 1024 ? `${num(bytes / 1024 / 1024)} MB` : `${num(Math.ceil(bytes / 1024))} KB`);
++
++function renderPreviews() {
++  $('#run-previews').replaceChildren(...selected.map((item) => el('li', { class: 'run-preview' },
++    el('img', { src: item.preview, alt: `ภาพที่เลือก: ${item.file.name}` }),
++    el('div', { class: 'grow' },
++      el('strong', { class: 'run-name' }, item.file.name),
++      el('span', { class: 'muted block' }, size(item.file.size))),
++    el('button', {
++      type: 'button', class: 'icon', title: 'เอาภาพนี้ออก', 'aria-label': `เอาภาพ ${item.file.name} ออก`,
++      disabled: busy,
++      onclick: () => { selected = selected.filter((entry) => entry.id !== item.id); message(''); renderPreviews(); },
++    }, el('i', { 'data-lucide': 'x' })))));
++  $('#run-start').disabled = busy || !selected.length;
++  $('#run-clear').disabled = busy || !selected.length;
++  icons();
++}
++
++async function addFiles(files) {
++  message('');
++  const problems = [];
++  for (const file of files) {
++    if (selected.length >= MAX_FILES) { problems.push(`เลือกได้ไม่เกิน ${MAX_FILES} ภาพ`); break; }
++    if (file.size > MAX_BYTES) { problems.push(`${file.name}: ไฟล์ใหญ่เกิน 8 MB`); continue; }
++    const type = await sniff(file);
++    if (!type || !TYPES.includes(type)) { problems.push(`${file.name}: ไม่ใช่ไฟล์ภาพ JPG, PNG หรือ WebP`); continue; }
++    selected.push({ id: nextId++, file, type, preview: await readPreview(file) });
++  }
++  if (problems.length) message([...new Set(problems)].join(' · '));
++  renderPreviews();
++}
++
++function setProgress(percent, text) {
++  $('#run-progress').hidden = percent === null;
++  if (percent === null) return;
++  const bar = $('#run-progress-bar');
++  if (percent < 0) bar.removeAttribute('value'); else bar.value = percent;
++  $('#run-progress-text').textContent = text;
++}
++
++function setBusy(value) {
++  busy = value;
++  $('#run-files').disabled = value;
++  renderPreviews();
++}
++
++async function start() {
++  if (busy || !selected.length) return;
++  message('');
++  setBusy(true);
++  let importId = null;
++  try {
++    for (const [index, item] of selected.entries()) {
++      setProgress(Math.round((index / selected.length) * 50), `กำลังอัปโหลดภาพ ${index + 1}/${selected.length}`);
++      const query = importId === null ? '' : `?import_id=${importId}`;
++      const result = await api('POST', `/running/uploads${query}`, new Blob([item.file], { type: item.type }));
++      importId = result.import_id;
++    }
++    setProgress(-1, 'กำลังอ่านข้อความจากภาพ (ภาพละประมาณ 5–30 วินาที)…');
++    const { import: data } = await api('POST', '/running/ocr', { import_id: importId });
++    selected = [];
++    setProgress(null);
++    $('#run-up-step').hidden = true;
++    showReview(data, { onDone: reset, onChange: (next) => showReview(next, { onDone: reset }) });
++  } catch (error) {
++    setProgress(null);
++    message(error.message);
++    // อัปโหลดไม่สำเร็จกลางทาง: ล้างการนำเข้าที่ค้าง ภาพที่เลือกยังอยู่ ลองใหม่ได้
++    if (importId !== null && error.status !== 404) await api('DELETE', `/running/imports/${importId}`).catch(() => {});
++  } finally {
++    setBusy(false);
++  }
++}
++
++function reset() {
++  selected = [];
++  message('');
++  setProgress(null);
++  hideReview();
++  $('#run-up-step').hidden = false;
++  renderPreviews();
++}
++
++export function showRunningUpload() {
++  if (!busy && $('#run-review-step').hidden) reset();
++  icons();
++}
++
++const input = $('#run-files');
++input.addEventListener('change', async () => {
++  await addFiles([...input.files]);
++  input.value = ''; // เลือกไฟล์เดิมซ้ำได้อีก
++});
++$('#run-start').addEventListener('click', start);
++$('#run-clear').addEventListener('click', () => { selected = []; message(''); renderPreviews(); });
++
++const drop = $('#run-drop');
++for (const name of ['dragenter', 'dragover']) {
++  drop.addEventListener(name, (event) => { event.preventDefault(); if (!busy) drop.classList.add('over'); });
++}
++for (const name of ['dragleave', 'drop']) {
++  drop.addEventListener(name, (event) => { event.preventDefault(); drop.classList.remove('over'); });
++}
++drop.addEventListener('drop', (event) => { if (!busy) addFiles([...(event.dataTransfer?.files ?? [])]); });
+diff --git a/src/modules/running/controllers/uploadController.js b/src/modules/running/controllers/uploadController.js
+new file mode 100644
+index 0000000..73cee6f
+--- /dev/null
++++ b/src/modules/running/controllers/uploadController.js
+@@ -0,0 +1,36 @@
++const imports = require('../services/importService');
++const HttpError = require('../../../utils/httpError');
++const { parseId } = require('../../../utils/validators');
++
++const userOf = (req) => req.session.userId;
++
++module.exports = {
++  /** ส่งไฟล์ภาพดิบเป็น body (Content-Type เป็น image/*) ?import_id= เพื่อเพิ่มภาพเข้าการนำเข้าเดิม */
++  async upload(req, res) {
++    if (!Buffer.isBuffer(req.body) || !req.body.length) {
++      throw new HttpError(415, 'รองรับเฉพาะไฟล์ภาพ JPG, PNG และ WebP');
++    }
++    const importId = req.query.import_id === undefined ? null : parseId(String(req.query.import_id));
++    res.status(201).json(await imports.addImage(userOf(req), importId, req.body));
++  },
++  async runOcr(req, res) {
++    const id = Number(req.body?.import_id);
++    if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'ไม่พบรหัสการนำเข้า');
++    res.json({ import: await imports.runOcr(userOf(req), id) });
++  },
++  async getImport(req, res) {
++    res.json({ import: await imports.getImport(userOf(req), parseId(req.params.id)) });
++  },
++  async cancelImport(req, res) {
++    await imports.cancelImport(userOf(req), parseId(req.params.id));
++    res.status(204).end();
++  },
++  async getImage(req, res) {
++    const { data, mime } = await imports.getImageFile(userOf(req), parseId(req.params.id));
++    res.set({ 'Content-Type': mime, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' }).send(data);
++  },
++  async removeImage(req, res) {
++    await imports.removeImage(userOf(req), parseId(req.params.id));
++    res.status(204).end();
++  },
++};
+diff --git a/src/modules/running/routes.js b/src/modules/running/routes.js
+index 3fb7959..243c90b 100644
+--- a/src/modules/running/routes.js
++++ b/src/modules/running/routes.js
+@@ -1,7 +1,31 @@
+ // Running: กิจกรรมวิ่งและสถิติ
+ // เรียกหลัง requireAuth แล้ว ทุก route จึงต้อง login โดยอัตโนมัติ
++const express = require('express');
++const { rateLimit } = require('express-rate-limit');
+ const analytics = require('./controllers/analyticsController');
++const uploads = require('./controllers/uploadController');
++const { MAX_IMAGE_BYTES } = require('./services/imageService');
++
++// รับไฟล์ภาพดิบ (ไม่ใช้ multipart) ชนิดอื่นจะไม่ถูกอ่าน body และถูกปฏิเสธที่ controller
++const imageBody = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: MAX_IMAGE_BYTES });
++
++// OCR กิน CPU: จำกัดต่อบัญชี (ตัวแปร session ผ่านการ login แล้วเสมอ)
++const ocrLimiter = rateLimit({
++  windowMs: 10 * 60 * 1000,
++  limit: Number(process.env.RUNNING_OCR_LIMIT) || 30,
++  standardHeaders: 'draft-8',
++  legacyHeaders: false,
++  keyGenerator: (req) => `running-ocr:${req.session.userId}`,
++  message: { error: { message: 'อ่านภาพหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่' } },
++});
+ 
+ module.exports = function registerRunning(router) {
+   router.get('/running/dashboard', analytics.dashboard);
++
++  router.post('/running/uploads', imageBody, uploads.upload);
++  router.post('/running/ocr', ocrLimiter, uploads.runOcr);
++  router.get('/running/imports/:id', uploads.getImport);
++  router.delete('/running/imports/:id', uploads.cancelImport);
++  router.get('/running/images/:id', uploads.getImage);
++  router.delete('/running/images/:id', uploads.removeImage);
+ };
+diff --git a/src/modules/running/services/imageService.js b/src/modules/running/services/imageService.js
+new file mode 100644
+index 0000000..906c054
+--- /dev/null
++++ b/src/modules/running/services/imageService.js
+@@ -0,0 +1,99 @@
++// ภาพหน้าจอ: ตรวจเนื้อไฟล์จริง เก็บบนดิสก์นอก public/ ด้วยชื่อสุ่ม (ไม่เก็บไบนารีในฐานข้อมูล)
++const crypto = require('node:crypto');
++const fs = require('node:fs/promises');
++const path = require('node:path');
++const sharp = require('sharp');
++const HttpError = require('../../../utils/httpError');
++
++const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
++const MAX_IMAGES_PER_IMPORT = 6;
++const MAX_PIXELS = 50_000_000;
++const TYPES = { jpeg: { mime: 'image/jpeg', ext: 'jpg' }, png: { mime: 'image/png', ext: 'png' }, webp: { mime: 'image/webp', ext: 'webp' } };
++const FILE_NAME = /^[a-f0-9]{32}\.(jpg|png|webp)$/;
++
++const storageDir = () => path.resolve(process.env.RUNNING_STORAGE_DIR || path.join(__dirname, '../../../../storage/running'));
++
++/** ดูจาก magic bytes ไม่เชื่อ Content-Type หรือนามสกุลที่ผู้ใช้ส่งมา */
++function sniff(buffer) {
++  if (buffer.length > 12) {
++    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpeg';
++    if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
++    if (buffer.toString('latin1', 0, 4) === 'RIFF' && buffer.toString('latin1', 8, 12) === 'WEBP') return 'webp';
++  }
++  return null;
++}
++
++/**
++ * ตรวจว่าเป็นภาพจริง (decode ได้), หมุนตาม EXIF แล้วเข้ารหัสใหม่ในรูปแบบเดิม
++ * ผลพลอยได้: ข้อมูลแฝง เช่น พิกัด GPS ใน EXIF ไม่ถูกเก็บ
++ */
++async function normalize(buffer) {
++  if (!Buffer.isBuffer(buffer) || !buffer.length) throw new HttpError(400, 'ไม่พบไฟล์ภาพ');
++  if (buffer.length > MAX_IMAGE_BYTES) throw new HttpError(413, 'ไฟล์ใหญ่เกิน 8 MB');
++  const kind = sniff(buffer);
++  if (!kind) throw new HttpError(400, 'รองรับเฉพาะไฟล์ภาพ JPG, PNG และ WebP');
++  try {
++    const image = sharp(buffer, { limitInputPixels: MAX_PIXELS, failOn: 'error' }).rotate();
++    const meta = await sharp(buffer, { limitInputPixels: MAX_PIXELS }).metadata();
++    if (meta.format !== kind) throw new Error('format mismatch');
++    const data = await image.toFormat(kind).toBuffer();
++    return { data, mime: TYPES[kind].mime, ext: TYPES[kind].ext };
++  } catch {
++    throw new HttpError(400, 'ไฟล์ภาพเสียหรือไม่ใช่ภาพจริง');
++  }
++}
++
++async function save(data, ext) {
++  const dir = storageDir();
++  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
++  const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
++  await fs.writeFile(path.join(dir, name), data, { flag: 'wx', mode: 0o600 });
++  return name;
++}
++
++/** ชื่อไฟล์มาจากฐานข้อมูลเท่านั้น แต่ตรวจรูปแบบซ้ำเพื่อกัน path traversal */
++function filePath(name) {
++  if (!FILE_NAME.test(name)) throw new HttpError(404, 'ไม่พบข้อมูล');
++  return path.join(storageDir(), name);
++}
++
++async function read(name) {
++  try {
++    return await fs.readFile(filePath(name));
++  } catch (error) {
++    if (error.code === 'ENOENT') throw new HttpError(404, 'ไม่พบไฟล์ภาพ');
++    throw error;
++  }
++}
++
++async function remove(name) {
++  try {
++    await fs.unlink(filePath(name));
++  } catch (error) {
++    if (error.code !== 'ENOENT' && !(error instanceof HttpError)) throw error;
++  }
++}
++
++/**
++ * ภาพสำหรับ OCR: ขยายให้กว้างอย่างน้อย 1600px, ขาวดำ, ปรับ contrast, ลบ noise เบาๆ
++ * โหมดมืด (ตัวหนังสือสว่างบนพื้นเข้ม) กลับสีให้เป็นตัวเข้มบนพื้นสว่างซึ่ง Tesseract อ่านแม่นกว่า
++ * ไม่ทำ threshold: ทำให้ตัวเลขเส้นบางหายในภาพที่ไล่สี
++ */
++async function prepareForOcr(buffer) {
++  // แยกเป็นหลายรอบ: sharp ทำขั้นตอนใน pipeline เดียวตามลำดับของมันเอง ไม่ใช่ลำดับที่เรียก
++  const meta = await sharp(buffer, { limitInputPixels: MAX_PIXELS }).metadata();
++  const width = Math.min(Math.max(meta.width ?? 0, 1600), 2400);
++  const gray = await sharp(buffer, { limitInputPixels: MAX_PIXELS })
++    .rotate().flatten({ background: '#ffffff' }).grayscale()
++    .resize({ width, kernel: 'lanczos3' }).png().toBuffer();
++  const { channels } = await sharp(gray).stats();
++  const dark = channels[0].mean < 110;
++  let pipeline = sharp(gray);
++  if (dark) pipeline = pipeline.negate();
++  const base = await pipeline.png().toBuffer();
++  return sharp(base).normalise().sharpen().png().toBuffer();
++}
++
++module.exports = {
++  MAX_IMAGE_BYTES, MAX_IMAGES_PER_IMPORT, storageDir, sniff, normalize, save, read, remove, filePath, prepareForOcr,
++};
+diff --git a/src/modules/running/services/importService.js b/src/modules/running/services/importService.js
+new file mode 100644
+index 0000000..bd634db
+--- /dev/null
++++ b/src/modules/running/services/importService.js
+@@ -0,0 +1,194 @@
++// การนำเข้าจากภาพ: อัปโหลด → OCR → รอผู้ใช้ตรวจ (ยังไม่ใช่กิจกรรมจนกว่าจะยืนยันใน Milestone 3)
++// ทุก query ผูก user_id จาก session; ของคนอื่น = 404
++const pool = require('../../../config/database');
++const HttpError = require('../../../utils/httpError');
++const { bangkokDate } = require('../../../utils/date');
++const images = require('./imageService');
++const ocr = require('./ocrService');
++const norm = require('../utils/normalization');
++
++const EDITABLE = ['uploaded', 'review', 'failed'];
++const STALE_PROCESSING_MIN = 5;
++const MAX_OCR_TEXT = 20000;
++
++const notFound = () => new HttpError(404, 'ไม่พบข้อมูล');
++
++async function ownedImport(db, userId, id, { lock = false } = {}) {
++  const [[row]] = await db.execute(
++    `SELECT id, status, extracted, error_message, created_at, updated_at FROM running_import_logs
++     WHERE id = ? AND user_id = ?${lock ? ' FOR UPDATE' : ''}`,
++    [id, userId],
++  );
++  if (!row) throw notFound();
++  return row;
++}
++
++/** รับภาพหนึ่งไฟล์ ถ้าไม่ระบุ importId จะเริ่มการนำเข้าใหม่ */
++async function addImage(userId, importId, buffer) {
++  const { data, mime, ext } = await images.normalize(buffer);
++  const name = await images.save(data, ext);
++  const connection = await pool.getConnection();
++  try {
++    await connection.beginTransaction();
++    let id = importId;
++    if (id === null) {
++      const [created] = await connection.execute('INSERT INTO running_import_logs (user_id) VALUES (?)', [userId]);
++      id = created.insertId;
++    } else {
++      const row = await ownedImport(connection, userId, id, { lock: true });
++      if (!EDITABLE.includes(row.status)) throw new HttpError(409, 'การนำเข้านี้เพิ่มภาพไม่ได้แล้ว');
++      const [[{ total }]] = await connection.execute('SELECT COUNT(*) AS total FROM running_activity_images WHERE import_id = ?', [id]);
++      if (total >= images.MAX_IMAGES_PER_IMPORT) throw new HttpError(400, `ใส่ภาพได้ไม่เกิน ${images.MAX_IMAGES_PER_IMPORT} ภาพต่อการวิ่งหนึ่งครั้ง`);
++      // ภาพใหม่ทำให้ผลเดิมล้าสมัย: กลับไปสถานะ uploaded แต่เก็บ extracted เดิมไว้จนกว่าจะรัน OCR ใหม่
++      await connection.execute("UPDATE running_import_logs SET status = 'uploaded' WHERE id = ?", [id]);
++    }
++    const [inserted] = await connection.execute(
++      'INSERT INTO running_activity_images (user_id, import_id, file_name, mime_type, size_bytes) VALUES (?, ?, ?, ?, ?)',
++      [userId, id, name, mime, data.length],
++    );
++    await connection.commit();
++    return { import_id: id, image: { id: inserted.insertId, mime_type: mime, size_bytes: data.length } };
++  } catch (error) {
++    await connection.rollback();
++    await images.remove(name); // ไม่ทิ้งไฟล์กำพร้า
++    throw error;
++  } finally {
++    connection.release();
++  }
++}
++
++const parseJson = (text) => {
++  try { return text ? JSON.parse(text) : null; } catch { return null; }
++};
++
++async function getImport(userId, id) {
++  const row = await ownedImport(pool, userId, id);
++  const [imageRows] = await pool.execute(
++    `SELECT id, mime_type, size_bytes, ocr_text, ocr_confidence FROM running_activity_images
++     WHERE import_id = ? AND user_id = ? ORDER BY id`,
++    [id, userId],
++  );
++  return {
++    id: row.id,
++    status: row.status,
++    error_message: row.error_message,
++    extracted: parseJson(row.extracted),
++    images: imageRows.map((image) => ({
++      id: image.id,
++      mime_type: image.mime_type,
++      size_bytes: image.size_bytes,
++      ocr_text: image.ocr_text,
++      ocr_confidence: image.ocr_confidence === null ? null : Number(image.ocr_confidence),
++    })),
++  };
++}
++
++async function getImageFile(userId, imageId) {
++  const [[row]] = await pool.execute(
++    'SELECT file_name, mime_type FROM running_activity_images WHERE id = ? AND user_id = ?',
++    [imageId, userId],
++  );
++  if (!row) throw notFound();
++  return { data: await images.read(row.file_name), mime: row.mime_type };
++}
++
++async function removeImage(userId, imageId) {
++  const [[row]] = await pool.execute(
++    `SELECT i.file_name, l.status FROM running_activity_images i
++     JOIN running_import_logs l ON l.id = i.import_id
++     WHERE i.id = ? AND i.user_id = ?`,
++    [imageId, userId],
++  );
++  if (!row) throw notFound();
++  if (!EDITABLE.includes(row.status)) throw new HttpError(409, 'ลบภาพของการนำเข้านี้ไม่ได้แล้ว');
++  await pool.execute('DELETE FROM running_activity_images WHERE id = ? AND user_id = ?', [imageId, userId]);
++  await images.remove(row.file_name);
++}
++
++/** ยกเลิก: ลบภาพและผล OCR ทั้งหมด เหลือแค่ log ว่าเคยยกเลิก (ไม่แตะกิจกรรมที่ยืนยันแล้ว) */
++async function cancelImport(userId, id) {
++  const row = await ownedImport(pool, userId, id);
++  if (row.status === 'confirmed') throw new HttpError(409, 'การนำเข้านี้ยืนยันแล้ว ยกเลิกไม่ได้');
++  if (row.status === 'processing') throw new HttpError(409, 'กำลังอ่านภาพอยู่ ลองอีกครั้งในอีกสักครู่');
++  const [files] = await pool.execute('SELECT file_name FROM running_activity_images WHERE import_id = ? AND user_id = ?', [id, userId]);
++  await pool.execute('DELETE FROM running_activity_images WHERE import_id = ? AND user_id = ?', [id, userId]);
++  await pool.execute("UPDATE running_import_logs SET status = 'cancelled', extracted = NULL, error_message = NULL WHERE id = ? AND user_id = ?", [id, userId]);
++  await Promise.all(files.map((file) => images.remove(file.file_name)));
++}
++
++/** จองงาน OCR แบบ atomic: คนละคำขอพร้อมกันจะไม่อ่านซ้ำ */
++async function claim(userId, id) {
++  await ownedImport(pool, userId, id); // 404 ถ้าไม่ใช่ของเรา
++  const [result] = await pool.execute(
++    `UPDATE running_import_logs SET status = 'processing', error_message = NULL
++     WHERE id = ? AND user_id = ?
++       AND (status IN ('uploaded','review','failed')
++            OR (status = 'processing' AND updated_at < NOW() - INTERVAL ${STALE_PROCESSING_MIN} MINUTE))`,
++    [id, userId],
++  );
++  if (!result.affectedRows) {
++    const row = await ownedImport(pool, userId, id);
++    throw new HttpError(409, row.status === 'processing' ? 'กำลังอ่านภาพอยู่แล้ว' : 'การนำเข้านี้อ่านใหม่ไม่ได้แล้ว');
++  }
++}
++
++async function runOcr(userId, id) {
++  await claim(userId, id);
++  try {
++    const [rows] = await pool.execute(
++      'SELECT id, file_name FROM running_activity_images WHERE import_id = ? AND user_id = ? ORDER BY id',
++      [id, userId],
++    );
++    if (!rows.length) throw new HttpError(400, 'ยังไม่มีภาพในการนำเข้านี้');
++
++    const parsed = [];
++    const failures = [];
++    for (const image of rows) {
++      try {
++        const prepared = await images.prepareForOcr(await images.read(image.file_name));
++        const result = await ocr.recognize(prepared); // ภาพที่เตรียมอยู่ในหน่วยความจำ ไม่มีไฟล์ชั่วคราวให้ลบ
++        await pool.execute(
++          'UPDATE running_activity_images SET ocr_text = ?, ocr_confidence = ? WHERE id = ? AND user_id = ?',
++          [(result.text ?? '').slice(0, MAX_OCR_TEXT), result.confidence === null ? null : Math.round(result.confidence * 100) / 100, image.id, userId],
++        );
++        parsed.push({ imageId: image.id, confidence: result.confidence, ...norm.parseScreenshot(result.lines, result.confidence) });
++      } catch (error) {
++        if (error instanceof HttpError && error.status === 404) throw error;
++        failures.push(image.id);
++      }
++    }
++    if (!parsed.length) throw new HttpError(422, 'อ่านข้อความจากภาพไม่สำเร็จ ลองใช้ภาพที่ชัดขึ้น หรือกรอกข้อมูลเอง');
++
++    const merged = norm.mergeScreenshots(parsed);
++    const warnings = [
++      ...norm.checkPlausibility(merged.fields, merged.laps, bangkokDate()),
++      ...parsed.flatMap((p) => p.notes),
++      ...merged.conflicts.map((c) => ({ field: c.key, code: 'image_conflict', message: 'ภาพต่างกันอ่านค่าไม่ตรงกัน ระบบใช้ค่าที่ OCR มั่นใจกว่า กรุณาตรวจ' })),
++      ...failures.map((imageId) => ({ field: null, code: 'image_failed', message: `อ่านภาพ #${imageId} ไม่สำเร็จ`, image_id: imageId })),
++    ];
++    const extracted = {
++      fields: merged.fields,
++      laps: merged.laps,
++      missing: norm.missingFields(merged.fields),
++      warnings,
++      low_confidence_below: norm.LOW_CONFIDENCE,
++    };
++    // เก็บเฉพาะผลที่ OCR อ่านได้ ไม่ยืนยันให้อัตโนมัติ
++    await pool.execute(
++      "UPDATE running_import_logs SET status = 'review', extracted = ?, error_message = NULL WHERE id = ? AND user_id = ?",
++      [JSON.stringify(extracted), id, userId],
++    );
++    return getImport(userId, id);
++  } catch (error) {
++    const message = error instanceof HttpError ? error.message : 'ระบบอ่านภาพขัดข้อง';
++    await pool.execute(
++      "UPDATE running_import_logs SET status = 'failed', error_message = ? WHERE id = ? AND user_id = ?",
++      [message.slice(0, 300), id, userId],
++    );
++    if (error instanceof HttpError) throw error;
++    console.error('running OCR failed:', error.message); // ไม่ log เนื้อหาในภาพ
++    throw new HttpError(422, 'ระบบอ่านภาพขัดข้อง ลองอีกครั้ง หรือกรอกข้อมูลเอง');
++  }
++}
++
++module.exports = { addImage, getImport, getImageFile, removeImage, cancelImport, runOcr };
+diff --git a/src/modules/running/services/ocrService.js b/src/modules/running/services/ocrService.js
+new file mode 100644
+index 0000000..9f10930
+--- /dev/null
++++ b/src/modules/running/services/ocrService.js
+@@ -0,0 +1,84 @@
++// OCR ในเครื่อง (Tesseract.js) ไม่ส่งภาพออกอินเทอร์เน็ต ไฟล์ภาษามาจากแพ็กเกจ @tesseract.js-data
++const fs = require('node:fs/promises');
++const path = require('node:path');
++const { createWorker } = require('tesseract.js');
++const { storageDir } = require('./imageService');
++
++const TIMEOUT_MS = 120_000;
++// eng = ค่าเริ่มต้น (Huawei Health ใช้ชื่อช่องภาษาอังกฤษ) ตั้ง RUNNING_OCR_LANGS=eng+tha ถ้าเครื่องโทรศัพท์เป็นภาษาไทย
++const languages = () => (process.env.RUNNING_OCR_LANGS || 'eng').split('+').filter((l) => /^(eng|tha)$/.test(l));
++
++let worker = null;
++let workerLangs = '';
++let queue = Promise.resolve();
++let override = null; // ใช้ในเทสต์
++
++/** รวมไฟล์ภาษาจากแพ็กเกจเข้าโฟลเดอร์เดียว (tesseract.js ใช้ langPath เดียว) */
++async function languageDir(langs) {
++  const dir = path.join(storageDir(), '_lang');
++  await fs.mkdir(dir, { recursive: true });
++  for (const lang of langs) {
++    const target = path.join(dir, `${lang}.traineddata.gz`);
++    try {
++      await fs.access(target);
++    } catch {
++      const pkg = path.dirname(require.resolve(`@tesseract.js-data/${lang}/package.json`));
++      await fs.copyFile(path.join(pkg, '4.0.0_best_int', `${lang}.traineddata.gz`), target);
++    }
++  }
++  return dir;
++}
++
++async function getWorker() {
++  const langs = languages();
++  const key = langs.join('+') || 'eng';
++  if (worker && workerLangs === key) return worker;
++  if (worker) await worker.terminate();
++  const langPath = await languageDir(langs.length ? langs : ['eng']);
++  worker = await createWorker(key, 1, { langPath, gzip: true, cacheMethod: 'none' });
++  workerLangs = key;
++  return worker;
++}
++
++function withTimeout(promise) {
++  let timer;
++  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('OCR timeout')), TIMEOUT_MS); });
++  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
++}
++
++async function runTesseract(image) {
++  const { data } = await (await getWorker()).recognize(image, {}, { blocks: true });
++  const lines = [];
++  for (const block of data.blocks ?? []) {
++    for (const paragraph of block.paragraphs ?? []) {
++      for (const line of paragraph.lines ?? []) lines.push({ text: line.text, confidence: line.confidence });
++    }
++  }
++  if (!lines.length && data.text) lines.push(...data.text.split('\n').map((text) => ({ text, confidence: data.confidence })));
++  return { text: data.text ?? '', confidence: data.confidence ?? null, lines };
++}
++
++/** ทีละภาพ (เครื่องส่วนตัว RAM จำกัด) ถ้าภาพหนึ่งค้างหรือพัง worker จะถูกสร้างใหม่ครั้งถัดไป */
++function recognize(image) {
++  const task = queue.then(async () => {
++    if (override) return override(image);
++    try {
++      return await withTimeout(runTesseract(image));
++    } catch (error) {
++      if (worker) { const old = worker; worker = null; old.terminate().catch(() => {}); }
++      throw error;
++    }
++  });
++  queue = task.catch(() => {});
++  return task;
++}
++
++async function shutdown() {
++  await queue;
++  if (worker) { await worker.terminate(); worker = null; }
++}
++
++/** เทสต์ใช้แทน OCR จริงด้วยฟังก์ชัน (image) => { text, confidence, lines } ส่ง null เพื่อกลับไปใช้ของจริง */
++function setRecognizer(fn) { override = fn; }
++
++module.exports = { recognize, shutdown, setRecognizer };
+diff --git a/src/modules/running/utils/normalization.js b/src/modules/running/utils/normalization.js
+new file mode 100644
+index 0000000..61c64f3
+--- /dev/null
++++ b/src/modules/running/utils/normalization.js
+@@ -0,0 +1,369 @@
++// แปลงข้อความ OCR (หน้าจอ Huawei Health) เป็นค่ากลางของระบบ
++// หลักการ: อ่านไม่ออก/ไม่แน่ใจ = null ห้ามเดา และห้ามแก้ค่าให้ตรงกันเอง ทำได้แค่ "เตือน"
++// หน่วยกลาง: ระยะ/ความชัน = เมตร, เวลา = วินาที, pace = วินาที/กม., HR = bpm, cadence = ก้าว/นาที
++const { paceSecondsPerKm } = require('./pace');
++
++const LOW_CONFIDENCE = 70; // ต่ำกว่านี้ให้ผู้ใช้ตรวจเป็นพิเศษ
++const GAP = '[^\\d\\n]{0,24}'; // ตัวอักษรคั่นระหว่างชื่อช่องกับตัวเลข
++
++const PACE = String.raw`(\d{1,2})\s*['′’:]\s*(\d{2})(?:\s*(?:["″”]|''|’’))?`;
++const CLOCK = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?`;
++const DECIMAL = String.raw`(\d{1,3}(?:[.,]\d{1,2})?)`;
++const INTEGER = String.raw`(\d{1,4})`;
++
++const num = (text) => Number(String(text).replace(',', '.'));
++const clockSeconds = ([h, m, s]) => (s === undefined ? Number(h) * 60 + Number(m) : Number(h) * 3600 + Number(m) * 60 + Number(s));
++
++// ---------- ช่องแบบมีชื่อกำกับ ----------
++// read: แปลงผลจับ regex เป็นค่าหน่วยกลาง (หรือ null ถ้าเป็นไปไม่ได้)
++const FIELDS = [
++  {
++    key: 'distance_m',
++    label: /(?<!lap\s)(?<!split\s)(distance|ระยะทาง)/i,
++    value: new RegExp(`${DECIMAL}\\s*(?:km|kilomet\\w*|กม)?`, 'i'),
++    read: (m) => Math.round(num(m[1]) * 1000),
++  },
++  {
++    key: 'duration_s',
++    label: /(?<!start\s)(?<!lap\s)(workout\s*duration|duration|moving\s*time|total\s*time|ระยะเวลา|เวลา)/i,
++    value: new RegExp(CLOCK),
++    read: (m) => clockSeconds([m[1], m[2], m[3]]),
++  },
++  {
++    key: 'avg_pace_s_km',
++    label: /(avg\.?|average)\s*pace|pace\s*\(?\s*avg|pace\s*เฉลี่ย|ความเร็วเฉลี่ย/i,
++    value: new RegExp(PACE),
++    read: (m) => Number(m[1]) * 60 + Number(m[2]),
++  },
++  {
++    key: 'best_pace_s_km',
++    label: /(best|fastest|max\.?)\s*pace/i,
++    value: new RegExp(PACE),
++    read: (m) => Number(m[1]) * 60 + Number(m[2]),
++  },
++  {
++    key: 'avg_hr',
++    label: /(avg\.?|average)\s*(heart\s*rate|hr)|หัวใจเฉลี่ย/i,
++    value: new RegExp(INTEGER),
++    read: (m) => Number(m[1]),
++  },
++  {
++    key: 'max_hr',
++    label: /(max\.?|maximum)\s*(heart\s*rate|hr)|หัวใจสูงสุด/i,
++    value: new RegExp(INTEGER),
++    read: (m) => Number(m[1]),
++  },
++  {
++    key: 'avg_cadence',
++    label: /(avg\.?|average)\s*cadence|ก้าวเฉลี่ย/i,
++    value: new RegExp(INTEGER),
++    read: (m) => Number(m[1]),
++  },
++  {
++    key: 'max_cadence',
++    label: /(max\.?|maximum)\s*cadence|ก้าวสูงสุด/i,
++    value: new RegExp(INTEGER),
++    read: (m) => Number(m[1]),
++  },
++  {
++    key: 'stride_length_cm',
++    label: /(avg\.?|average)?\s*stride(\s*length)?|ความยาวก้าว/i,
++    // "1.05 m" = เมตร, "105 cm" หรือเลขเปล่า = เซนติเมตร
++    value: new RegExp(`${DECIMAL}\\s*(m|cm)?\\b`, 'i'),
++    read: (m) => {
++      const value = num(m[1]);
++      return m[2]?.toLowerCase() === 'm' || (value < 3 && !m[2]) ? Math.round(value * 100) : Math.round(value);
++    },
++  },
++  {
++    key: 'elevation_gain_m',
++    label: /elevation\s*gain|total\s*ascent|cumulative\s*(climb|ascent)|ascent|ความสูงสะสม/i,
++    value: new RegExp(INTEGER),
++    read: (m) => Number(m[1]),
++  },
++  {
++    key: 'calories_kcal',
++    label: /calories|แคลอรี่/i,
++    value: new RegExp(INTEGER),
++    read: (m) => Number(m[1]),
++  },
++  {
++    key: 'vo2max',
++    label: /vo2\s*max/i,
++    value: new RegExp(String.raw`(\d{2}(?:[.,]\d)?)`),
++    read: (m) => num(m[1]),
++  },
++  {
++    key: 'training_effect',
++    label: /(?<!aerobic\s)(?<!anaerobic\s)training\s*effect/i,
++    value: new RegExp(String.raw`(\d(?:[.,]\d)?)`),
++    read: (m) => num(m[1]),
++  },
++  {
++    key: 'aerobic_te',
++    label: /(?<!an)aerobic\s*(training\s*)?(effect|te)/i,
++    value: new RegExp(String.raw`(\d(?:[.,]\d)?)`),
++    read: (m) => num(m[1]),
++  },
++  {
++    key: 'anaerobic_te',
++    label: /anaerobic\s*(training\s*)?(effect|te)/i,
++    value: new RegExp(String.raw`(\d(?:[.,]\d)?)`),
++    read: (m) => num(m[1]),
++  },
++];
++
++// ช่วงที่เป็นไปได้ของแต่ละช่อง นอกช่วง = เตือน (ไม่แก้ค่า)
++const LIMITS = {
++  distance_m: [100, 100000, 'ระยะ 0.1–100 กม.'],
++  duration_s: [30, 86400, 'เวลา 30 วินาที–24 ชม.'],
++  avg_pace_s_km: [120, 1200, 'pace 2:00–20:00 /กม.'],
++  best_pace_s_km: [100, 1200, 'pace 1:40–20:00 /กม.'],
++  avg_hr: [30, 250, 'HR 30–250 bpm'],
++  max_hr: [30, 250, 'HR 30–250 bpm'],
++  avg_cadence: [60, 260, 'cadence 60–260 spm'],
++  max_cadence: [60, 300, 'cadence 60–300 spm'],
++  stride_length_cm: [30, 250, 'ความยาวก้าว 30–250 ซม.'],
++  elevation_gain_m: [0, 5000, 'ความชัน 0–5000 ม.'],
++  calories_kcal: [1, 20000, 'แคลอรี่ 1–20000 kcal'],
++  vo2max: [10, 90, 'VO2max 10–90'],
++  training_effect: [0, 5, 'Training Effect 0–5'],
++  aerobic_te: [0, 5, 'Aerobic TE 0–5'],
++  anaerobic_te: [0, 5, 'Anaerobic TE 0–5'],
++};
++
++const CORE_FIELDS = ['activity_date', 'distance_m', 'duration_s'];
++const ALL_FIELDS = ['activity_date', 'start_time', ...FIELDS.map((f) => f.key)];
++
++// ---------- วันที่และเวลาเริ่ม ----------
++const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
++const two = (n) => String(n).padStart(2, '0');
++
++function validDate(year, month, day) {
++  const y = year > 2400 ? year - 543 : year; // พ.ศ. → ค.ศ.
++  const date = new Date(Date.UTC(y, month - 1, day));
++  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
++  return `${y}-${two(month)}-${two(day)}`;
++}
++
++/** คืน { date, ambiguous, index, length } หรือ null */
++function findDate(line) {
++  let m = /\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/.exec(line);
++  if (m) {
++    const date = validDate(Number(m[1]), Number(m[2]), Number(m[3]));
++    if (date) return { date, ambiguous: false, index: m.index, length: m[0].length };
++  }
++  m = /\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b/.exec(line);
++  if (m) {
++    const [a, b] = [Number(m[1]), Number(m[2])];
++    const date = validDate(Number(m[3]), b, a); // วัน/เดือน/ปี
++    if (date) return { date, ambiguous: a <= 12 && b <= 12 && a !== b, index: m.index, length: m[0].length };
++  }
++  m = /\b(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/.exec(line);
++  if (m && MONTHS.includes(m[2].slice(0, 3).toLowerCase())) {
++    const date = validDate(Number(m[3]), MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, Number(m[1]));
++    if (date) return { date, ambiguous: false, index: m.index, length: m[0].length };
++  }
++  m = /\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b/.exec(line);
++  if (m && MONTHS.includes(m[1].slice(0, 3).toLowerCase())) {
++    const date = validDate(Number(m[3]), MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, Number(m[2]));
++    if (date) return { date, ambiguous: false, index: m.index, length: m[0].length };
++  }
++  return null;
++}
++
++function findStartTime(line, after = 0) {
++  const m = /(?<![\d:])(\d{1,2}):(\d{2})(?!:\d)\s*(am|pm)?/i.exec(line.slice(after));
++  if (!m) return null;
++  let hour = Number(m[1]);
++  const minute = Number(m[2]);
++  if (m[3]) {
++    if (hour < 1 || hour > 12) return null;
++    hour = (hour % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0);
++  }
++  if (hour > 23 || minute > 59) return null;
++  return `${two(hour)}:${two(minute)}:00`;
++}
++
++// ---------- ค้นหาค่าใกล้ชื่อช่อง ----------
++// Huawei วางตัวเลขได้ทั้งหลังชื่อ (บรรทัดเดียวกัน/บรรทัดถัดไป) และเหนือชื่อ จึงลองตามลำดับนี้
++function locate(lines, field) {
++  for (let i = 0; i < lines.length; i += 1) {
++    const label = field.label.exec(lines[i].text);
++    if (!label) continue;
++    const same = lines[i].text.slice(label.index + label[0].length);
++    const attempts = [
++      [new RegExp(`^${GAP}${field.value.source}`, field.value.flags), same, i],
++      [new RegExp(`^\\s*${field.value.source}`, field.value.flags), lines[i + 1]?.text ?? '', i + 1],
++      [new RegExp(`^\\s*${field.value.source}`, field.value.flags), lines[i - 1]?.text ?? '', i - 1],
++    ];
++    for (const [pattern, text, lineIndex] of attempts) {
++      const match = pattern.exec(text);
++      if (!match) continue;
++      // ตัวเลขที่ถูกตัดกลางคัน (เช่น "5" จาก "5.02") ไม่ใช่ค่าของช่องนี้
++      if (/^([\d.,:'′’]|[/-]\d)/.test(text.slice(match[0].length + (match.index ?? 0)))) continue;
++      const value = field.read(match);
++      if (Number.isFinite(value)) return { value, raw: match[0].trim(), line: lineIndex };
++    }
++  }
++  return null;
++}
++
++// ---------- lap ----------
++const LAP_ROW = new RegExp(
++  String.raw`^\s*(\d{1,3})[\s.)]+${DECIMAL}\s*(?:km|กม)?\s+${CLOCK}\s+${PACE}(?:\s+(\d{2,3})\b)?`,
++  'i',
++);
++
++function parseLaps(lines) {
++  const laps = [];
++  for (const { text, confidence } of lines) {
++    const m = LAP_ROW.exec(text);
++    if (!m) continue;
++    const distance = Math.round(num(m[2]) * 1000);
++    const duration = clockSeconds([m[3], m[4], m[5]]);
++    const pace = Number(m[6]) * 60 + Number(m[7]);
++    // กันบรรทัดที่บังเอิญหน้าตาคล้าย lap: pace ต้องสอดคล้องกับระยะ/เวลาของ lap เอง
++    const computed = paceSecondsPerKm(distance, duration);
++    if (!computed || Math.abs(computed - pace) / pace > 0.08) continue;
++    laps.push({
++      lap_number: Number(m[1]),
++      distance_m: distance,
++      duration_s: duration,
++      pace_s_km: pace,
++      avg_hr: m[8] ? Number(m[8]) : null,
++      raw: text.trim(),
++      confidence,
++    });
++  }
++  // ลำดับ lap ต้องไม่ซ้ำ: ซ้ำ = OCR อ่านผิดหรืออ่านซ้ำ เก็บอันที่ confidence สูงกว่า
++  const byNumber = new Map();
++  for (const lap of laps) {
++    const old = byNumber.get(lap.lap_number);
++    if (!old || (lap.confidence ?? 0) > (old.confidence ?? 0)) byNumber.set(lap.lap_number, lap);
++  }
++  return [...byNumber.values()].sort((a, b) => a.lap_number - b.lap_number);
++}
++
++// ---------- อ่านจากภาพเดียว ----------
++/**
++ * lines: [{ text, confidence }] จาก OCR; imageConfidence: ความมั่นใจรวมของภาพ (0-100)
++ * คืน { fields: { key: { value, raw, confidence } }, laps, notes }
++ */
++function parseScreenshot(lines, imageConfidence = null) {
++  const clean = lines.map((l) => ({ text: String(l.text ?? '').replace(/\s+/g, ' ').trim(), confidence: l.confidence ?? imageConfidence }))
++    .filter((l) => l.text);
++  const fields = {};
++  const notes = [];
++  const put = (key, value, raw, lineIndex) => {
++    const confidence = clean[lineIndex]?.confidence ?? imageConfidence;
++    fields[key] = { value, raw, confidence: confidence === null ? null : Math.round(confidence * 10) / 10 };
++  };
++
++  for (let i = 0; i < clean.length; i += 1) {
++    const found = findDate(clean[i].text);
++    if (!found) continue;
++    put('activity_date', found.date, clean[i].text.slice(found.index, found.index + found.length), i);
++    if (found.ambiguous) notes.push({ field: 'activity_date', code: 'date_ambiguous', message: 'วันที่อาจเป็นเดือน/วันสลับกัน กรุณาตรวจ' });
++    const time = findStartTime(clean[i].text, found.index + found.length);
++    if (time) put('start_time', time, time.slice(0, 5), i);
++    break;
++  }
++  if (!fields.start_time) {
++    const labelled = clean.findIndex((l) => /start(ed)?\s*(time)?|เริ่ม/i.test(l.text) && findStartTime(l.text));
++    if (labelled >= 0) {
++      const time = findStartTime(clean[labelled].text);
++      put('start_time', time, time.slice(0, 5), labelled);
++    }
++  }
++
++  for (const field of FIELDS) {
++    const hit = locate(clean, field);
++    if (hit) put(field.key, hit.value, hit.raw, hit.line);
++  }
++
++  // ระยะที่ไม่มีคำว่า Distance กำกับ: "5.02 km" ที่ชัดเจนเท่านั้น
++  if (!fields.distance_m) {
++    for (let i = 0; i < clean.length; i += 1) {
++      const m = /(?<![\d.:])(\d{1,3}[.,]\d{1,2})\s*(?:km|กม)\b/i.exec(clean[i].text);
++      if (m) { put('distance_m', Math.round(num(m[1]) * 1000), m[0], i); break; }
++    }
++  }
++  // แคลอรี่ที่เขียนว่า "320 kcal"
++  if (!fields.calories_kcal) {
++    for (let i = 0; i < clean.length; i += 1) {
++      const m = /(\d{2,4})\s*kcal/i.exec(clean[i].text);
++      if (m) { put('calories_kcal', Number(m[1]), m[0], i); break; }
++    }
++  }
++
++  const laps = parseLaps(clean);
++  if (laps.length) notes.push({ field: 'laps', code: 'laps_found', message: `พบ ${laps.length} lap` });
++  return { fields, laps, notes };
++}
++
++// ---------- รวมหลายภาพของการวิ่งครั้งเดียว ----------
++/** parsed: [{ imageId, confidence, fields, laps, notes }] ช่องเดียวกัน ใช้ค่าจากภาพที่ confidence สูงกว่า */
++function mergeScreenshots(parsed) {
++  const merged = {};
++  const conflicts = [];
++  for (const item of parsed) {
++    for (const [key, field] of Object.entries(item.fields)) {
++      const entry = { ...field, image_id: item.imageId };
++      const old = merged[key];
++      if (!old) { merged[key] = entry; continue; }
++      if (old.value !== entry.value) conflicts.push({ key, kept: old, other: entry });
++      if ((entry.confidence ?? 0) > (old.confidence ?? 0)) merged[key] = entry;
++    }
++  }
++  const bestLaps = parsed.map((p) => p.laps).sort((a, b) => b.length - a.length)[0] ?? [];
++  return { fields: merged, laps: bestLaps, conflicts };
++}
++
++// ---------- ตรวจความสมเหตุสมผล ----------
++function checkPlausibility(fields, laps, today) {
++  const warnings = [];
++  const warn = (field, code, message) => warnings.push({ field, code, message });
++  const get = (key) => fields[key]?.value ?? null;
++
++  for (const [key, [min, max, text]] of Object.entries(LIMITS)) {
++    const value = get(key);
++    if (value !== null && (value < min || value > max)) warn(key, 'out_of_range', `ค่าผิดปกติ (${text}) กรุณาตรวจ`);
++  }
++  for (const [key, field] of Object.entries(fields)) {
++    if (field.confidence !== null && field.confidence < LOW_CONFIDENCE) {
++      warn(key, 'low_confidence', `OCR มั่นใจต่ำ (${field.confidence}%) กรุณาตรวจกับภาพต้นฉบับ`);
++    }
++  }
++  const date = get('activity_date');
++  if (date && date > today) warn('activity_date', 'future_date', 'วันที่เป็นอนาคต');
++  if (date && date < '2000-01-01') warn('activity_date', 'out_of_range', 'วันที่เก่าผิดปกติ');
++
++  const computed = paceSecondsPerKm(get('distance_m'), get('duration_s'));
++  const avgPace = get('avg_pace_s_km');
++  if (computed && avgPace && Math.abs(computed - avgPace) / avgPace > 0.05) {
++    warn('avg_pace_s_km', 'pace_mismatch',
++      `Pace ที่อ่านได้ไม่ตรงกับระยะ/เวลา (คำนวณได้ ${Math.floor(computed / 60)}:${two(computed % 60)} /กม.) ระบบไม่แก้ค่าให้ ตรวจว่าช่องไหนอ่านผิด`);
++  }
++  if (get('avg_hr') !== null && get('max_hr') !== null && get('max_hr') < get('avg_hr')) {
++    warn('max_hr', 'hr_order', 'HR สูงสุดต่ำกว่า HR เฉลี่ย');
++  }
++  if (get('avg_cadence') !== null && get('max_cadence') !== null && get('max_cadence') < get('avg_cadence')) {
++    warn('max_cadence', 'cadence_order', 'Cadence สูงสุดต่ำกว่า cadence เฉลี่ย');
++  }
++  if (avgPace && get('best_pace_s_km') && get('best_pace_s_km') > avgPace) {
++    warn('best_pace_s_km', 'pace_order', 'Pace ที่ดีที่สุดช้ากว่า pace เฉลี่ย');
++  }
++  if (laps.length && get('distance_m')) {
++    const lapTotal = laps.reduce((sum, lap) => sum + (lap.distance_m ?? 0), 0);
++    if (lapTotal > get('distance_m') * 1.05) warn('laps', 'lap_total', 'ระยะรวมของ lap มากกว่าระยะทั้งหมด');
++  }
++  return warnings;
++}
++
++const missingFields = (fields) => ALL_FIELDS.filter((key) => !fields[key]);
++
++module.exports = {
++  LOW_CONFIDENCE, CORE_FIELDS, ALL_FIELDS, LIMITS,
++  parseScreenshot, mergeScreenshots, checkPlausibility, missingFields, findDate,
++};
+diff --git a/tests/running-import.test.js b/tests/running-import.test.js
+new file mode 100644
+index 0000000..af796ca
+--- /dev/null
++++ b/tests/running-import.test.js
+@@ -0,0 +1,280 @@
++// Running Milestone 2: อัปโหลดภาพ, OCR, parser, หน้าตรวจ, การแยกข้อมูลระหว่างบัญชี
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs/promises');
++const os = require('node:os');
++const path = require('node:path');
++const sharp = require('sharp');
++
++const storage = path.join(os.tmpdir(), `running-test-${process.pid}`);
++process.env.RUNNING_STORAGE_DIR = storage;
++const { startApp } = require('./helpers');
++const ocr = require('../src/modules/running/services/ocrService');
++const norm = require('../src/modules/running/utils/normalization');
++
++let ctx;
++let ann;
++let bob;
++
++test.before(async () => {
++  ctx = await startApp();
++  ann = await ctx.account('imp_ann');
++  bob = await ctx.account('imp_bob');
++});
++test.after(async () => {
++  await ocr.shutdown();
++  await ctx.stop();
++  await fs.rm(storage, { recursive: true, force: true });
++});
++
++const png = (color = '#222') => sharp({ create: { width: 300, height: 200, channels: 3, background: color } }).png().toBuffer();
++
++async function send(user, method, path_, body, type, { csrf = true } = {}) {
++  const headers = { 'X-Forwarded-For': '198.51.100.200' };
++  if (user.client.state.cookie) headers.Cookie = user.client.state.cookie;
++  if (type) headers['Content-Type'] = type;
++  if (csrf && method !== 'GET') headers['X-CSRF-Token'] = user.client.state.csrf;
++  const response = await fetch(`${ctx.base}/api${path_}`, { method, headers, body });
++  const buffer = Buffer.from(await response.arrayBuffer());
++  let json = null;
++  try { json = JSON.parse(buffer.toString()); } catch { /* ภาพ */ }
++  return { status: response.status, body: json, raw: buffer, headers: response.headers };
++}
++const upload = (user, data, importId, type = 'image/png') => send(user, 'POST', `/running/uploads${importId ? `?import_id=${importId}` : ''}`, data, type);
++const runOcr = (user, id) => user.client.request('POST', '/running/ocr', { import_id: id });
++const filesOnDisk = async () => (await fs.readdir(storage).catch(() => [])).filter((n) => n !== '_lang');
++
++const SAMPLE = [
++  '2026-12-24 06:30', 'Distance 5.02 km', 'Duration 00:31:05', "Avg pace 6'11\"/km",
++  'Avg heart rate 152 bpm', 'Max heart rate 171 bpm', 'Avg cadence 168 spm', 'Calories 352 kcal',
++  'VO2max 46', 'Aerobic training effect 3.4',
++];
++const asLines = (rows, confidence = 95) => rows.map((text) => ({ text, confidence }));
++const fake = (rows, confidence = 95) => async () => ({ text: rows.join('\n'), confidence, lines: asLines(rows, confidence) });
++
++// ---------- parser ----------
++test('parser: อ่านค่าครบและแปลงเป็นหน่วยกลาง', () => {
++  const { fields } = norm.parseScreenshot(asLines(SAMPLE), 95);
++  assert.equal(fields.activity_date.value, '2026-12-24');
++  assert.equal(fields.start_time.value, '06:30:00');
++  assert.equal(fields.distance_m.value, 5020);
++  assert.equal(fields.duration_s.value, 1865);
++  assert.equal(fields.avg_pace_s_km.value, 371);
++  assert.equal(fields.avg_hr.value, 152);
++  assert.equal(fields.max_hr.value, 171);
++  assert.equal(fields.avg_cadence.value, 168);
++  assert.equal(fields.calories_kcal.value, 352);
++  assert.equal(fields.vo2max.value, 46);
++  assert.equal(fields.aerobic_te.value, 3.4);
++  assert.equal(fields.training_effect, undefined); // Aerobic TE ไม่ถูกนับเป็น Training Effect รวม
++  assert.equal(fields.anaerobic_te, undefined);
++  assert.equal(fields.distance_m.raw, '5.02 km'); // เก็บค่าดิบ
++});
++
++test('parser: ช่องที่ไม่มีในภาพไม่ถูกสร้าง และไม่เดาตัวเลขที่ถูกตัด', () => {
++  const { fields } = norm.parseScreenshot(asLines(['Distance', '5.02 km', 'Avg heart rate', "6'11\""]), 90);
++  assert.equal(fields.distance_m.value, 5020);
++  assert.equal(fields.avg_hr, undefined); // "6" จาก 6'11" ไม่ใช่ HR
++  assert.deepEqual(norm.missingFields(fields).includes('avg_hr'), true);
++});
++
++test('parser: ตัวเลขอยู่เหนือชื่อช่อง (เลย์เอาต์ Huawei) และ lap', () => {
++  const { fields, laps } = norm.parseScreenshot(asLines([
++    '152', 'Avg heart rate', '24/12/2026',
++    "1 1.00 6:00 6'00\" 148", "2 1.00 6:10 6'10\" 153", '3 9.99 1:00 5\'00"',
++  ]), 92);
++  assert.equal(fields.avg_hr.value, 152);
++  assert.equal(fields.activity_date.value, '2026-12-24');
++  assert.equal(laps.length, 2); // แถวที่ pace ไม่สอดคล้องกับระยะ/เวลาถูกทิ้ง
++  assert.deepEqual([laps[1].distance_m, laps[1].duration_s, laps[1].pace_s_km, laps[1].avg_hr], [1000, 370, 370, 153]);
++});
++
++test('parser: เตือนเมื่อไม่สมเหตุสมผล แต่ไม่แก้ค่า', () => {
++  const rows = ['Distance 10.00 km', 'Duration 00:30:00', "Avg pace 7'00\"", 'Avg heart rate 150', 'Max heart rate 120', 'Avg cadence 168'];
++  const { fields, laps } = norm.parseScreenshot(asLines(rows, 60), 60);
++  const warnings = norm.checkPlausibility(fields, laps, '2026-12-25');
++  const codes = warnings.map((w) => `${w.field}:${w.code}`);
++  assert.ok(codes.includes('avg_pace_s_km:pace_mismatch'));
++  assert.ok(codes.includes('max_hr:hr_order'));
++  assert.ok(codes.includes('distance_m:low_confidence'));
++  assert.equal(fields.avg_pace_s_km.value, 420); // ค่าเดิมไม่ถูกแก้
++  assert.ok(norm.checkPlausibility({ activity_date: { value: '2027-01-01', confidence: 99 } }, [], '2026-12-25').some((w) => w.code === 'future_date'));
++});
++
++test('parser: วันที่กำกวมถูกเตือน และ พ.ศ. แปลงเป็น ค.ศ.', () => {
++  const a = norm.parseScreenshot(asLines(['03/04/2026']), 90);
++  assert.equal(a.fields.activity_date.value, '2026-04-03');
++  assert.ok(a.notes.some((n) => n.code === 'date_ambiguous'));
++  assert.equal(norm.parseScreenshot(asLines(['2569-12-24']), 90).fields.activity_date.value, '2026-12-24');
++  assert.equal(norm.parseScreenshot(asLines(['2026-02-31']), 90).fields.activity_date, undefined);
++});
++
++test('parser: รวมหลายภาพของการวิ่งเดียว ใช้ค่าที่ confidence สูงกว่า', () => {
++  const one = { imageId: 1, ...norm.parseScreenshot(asLines(['Distance 5.02 km', 'Avg heart rate 150'], 80), 80) };
++  const two = { imageId: 2, ...norm.parseScreenshot(asLines(['Distance 5.20 km', 'Max heart rate 171'], 95), 95) };
++  const merged = norm.mergeScreenshots([one, two]);
++  assert.equal(merged.fields.distance_m.value, 5200);
++  assert.equal(merged.fields.avg_hr.image_id, 1);
++  assert.equal(merged.fields.max_hr.image_id, 2);
++  assert.equal(merged.conflicts.length, 1);
++});
++
++// ---------- upload ----------
++test('ต้อง login และต้องมี CSRF token', async () => {
++  const guest = ctx.browser();
++  await guest.request('GET', '/auth/csrf');
++  assert.equal((await send({ client: guest }, 'POST', '/running/uploads', await png(), 'image/png')).status, 401);
++  assert.equal((await send(ann, 'POST', '/running/uploads', await png(), 'image/png', { csrf: false })).status, 403);
++  assert.equal((await guest.request('GET', '/running/imports/1')).status, 401);
++});
++
++test('อัปโหลดภาพ: เก็บบนดิสก์ด้วยชื่อสุ่ม ไม่ใช่ใน public และไม่เก็บไบนารีใน DB', async () => {
++  const before = (await filesOnDisk()).length;
++  const res = await upload(ann, await png());
++  assert.equal(res.status, 201, JSON.stringify(res.body));
++  assert.equal(res.body.image.mime_type, 'image/png');
++  const files = await filesOnDisk();
++  assert.equal(files.length, before + 1);
++  assert.ok(files.every((n) => /^[a-f0-9]{32}\.(jpg|png|webp)$/.test(n)));
++  const [[row]] = await ctx.pool.execute('SELECT file_name FROM running_activity_images WHERE id = ?', [res.body.image.id]);
++  assert.ok(files.includes(row.file_name));
++  const publicHit = await fetch(`${ctx.base}/${row.file_name}`);
++  assert.notEqual(publicHit.headers.get('content-type')?.startsWith('image/'), true);
++  const served = await send(ann, 'GET', `/running/images/${res.body.image.id}`);
++  assert.equal(served.status, 200);
++  assert.equal(served.headers.get('content-type'), 'image/png');
++  assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
++});
++
++test('ปฏิเสธไฟล์ที่ไม่ใช่ภาพจริง', async () => {
++  const before = (await filesOnDisk()).length;
++  const text = Buffer.from('<script>alert(1)</script>'.repeat(10));
++  assert.equal((await upload(ann, text, null, 'image/png')).status, 400); // อ้างว่าเป็น png
++  assert.equal((await upload(ann, text, null, 'text/html')).status, 415);
++  assert.equal((await upload(ann, await png(), null, 'application/octet-stream')).status, 415);
++  const gif = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#fff' } }).gif().toBuffer();
++  assert.equal((await upload(ann, gif, null, 'image/png')).status, 400);
++  const truncated = (await png()).subarray(0, 40); // หัวไฟล์ถูกต้องแต่ decode ไม่ได้
++  assert.equal((await upload(ann, truncated, null, 'image/png')).status, 400);
++  const jpegAsPng = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#fff' } }).jpeg().toBuffer();
++  assert.equal((await upload(ann, jpegAsPng, null, 'image/png')).status, 201); // ตัดสินจากเนื้อหา ไม่ใช่ header
++  assert.equal((await filesOnDisk()).length, before + 1); // ที่ถูกปฏิเสธไม่ทิ้งไฟล์
++});
++
++test('จำกัดขนาดไฟล์และจำนวนภาพต่อการนำเข้า', async () => {
++  const big = Buffer.concat([await png(), Buffer.alloc(8 * 1024 * 1024 + 10)]);
++  assert.equal((await upload(ann, big)).status, 413);
++  const first = await upload(ann, await png());
++  for (let i = 1; i < 6; i += 1) assert.equal((await upload(ann, await png(), first.body.import_id)).status, 201);
++  const seventh = await upload(ann, await png(), first.body.import_id);
++  assert.equal(seventh.status, 400);
++  assert.equal((await send(ann, 'DELETE', `/running/imports/${first.body.import_id}`)).status, 204);
++});
++
++// ---------- OCR + review ----------
++test('OCR: ผลรออยู่ในสถานะ review ไม่ถูกยืนยัน/บันทึกเป็นกิจกรรมเอง และเก็บข้อความต้นฉบับ', async () => {
++  ocr.setRecognizer(fake(SAMPLE, 91));
++  const [[{ n_before: before }]] = await ctx.pool.execute('SELECT COUNT(*) AS n_before FROM running_activities WHERE user_id = ?', [ann.id]);
++  const up = await upload(ann, await png());
++  const second = await upload(ann, await png('#333'), up.body.import_id);
++  assert.equal(second.body.import_id, up.body.import_id);
++  const res = await runOcr(ann, up.body.import_id);
++  assert.equal(res.status, 200, JSON.stringify(res.body));
++  const data = res.body.import;
++  assert.equal(data.status, 'review');
++  assert.equal(data.images.length, 2);
++  assert.equal(data.images[0].ocr_text, SAMPLE.join('\n'));
++  assert.equal(data.images[0].ocr_confidence, 91);
++  assert.equal(data.extracted.fields.distance_m.value, 5020);
++  assert.ok(data.extracted.missing.includes('stride_length_cm'));
++  assert.equal(data.extracted.fields.stride_length_cm, undefined);
++  const [[{ n_after: after }]] = await ctx.pool.execute('SELECT COUNT(*) AS n_after FROM running_activities WHERE user_id = ?', [ann.id]);
++  assert.equal(after, before);
++  const again = await send(ann, 'GET', `/running/imports/${up.body.import_id}`);
++  assert.equal(again.body.import.status, 'review');
++  await send(ann, 'DELETE', `/running/imports/${up.body.import_id}`);
++});
++
++test('OCR: ภาพที่อ่านไม่ได้เลย → ทุกช่อง missing (null) ไม่เดา, ภาพล้มเหลวทั้งหมด → failed', async () => {
++  ocr.setRecognizer(fake(['hello world', 'nothing here'], 40));
++  const up = await upload(ann, await png());
++  const res = await runOcr(ann, up.body.import_id);
++  assert.equal(res.status, 200);
++  assert.deepEqual(res.body.import.extracted.fields, {});
++  assert.equal(res.body.import.extracted.missing.length, norm.ALL_FIELDS.length);
++
++  ocr.setRecognizer(async () => { throw new Error('boom'); });
++  const failed = await runOcr(ann, up.body.import_id);
++  assert.equal(failed.status, 422);
++  const state = await send(ann, 'GET', `/running/imports/${up.body.import_id}`);
++  assert.equal(state.body.import.status, 'failed');
++  ocr.setRecognizer(fake(SAMPLE)); // ลองใหม่หลัง failed ได้
++  assert.equal((await runOcr(ann, up.body.import_id)).status, 200);
++  await send(ann, 'DELETE', `/running/imports/${up.body.import_id}`);
++});
++
++test('OCR จริง (Tesseract.js) อ่านภาพหน้าจอจำลองโหมดมืดและดึงค่าได้', { timeout: 120000 }, async () => {
++  ocr.setRecognizer(null);
++  const rows = SAMPLE.slice(0, 8);
++  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="${rows.length * 70 + 40}"><rect width="100%" height="100%" fill="#111"/>${rows.map((r, i) => `<text x="30" y="${70 + i * 70}" font-size="44" font-family="DejaVu Sans, sans-serif" fill="#eee">${r.replace(/"/g, '&quot;')}</text>`).join('')}</svg>`;
++  const up = await upload(ann, await sharp(Buffer.from(svg)).png().toBuffer());
++  const res = await runOcr(ann, up.body.import_id);
++  assert.equal(res.status, 200, JSON.stringify(res.body));
++  const { fields } = res.body.import.extracted;
++  assert.equal(fields.distance_m.value, 5020);
++  assert.equal(fields.duration_s.value, 1865);
++  assert.equal(fields.avg_hr.value, 152);
++  assert.ok(res.body.import.images[0].ocr_confidence > 60);
++  await send(ann, 'DELETE', `/running/imports/${up.body.import_id}`);
++  ocr.setRecognizer(fake(SAMPLE));
++});
++
++// ---------- ยกเลิก/ลบ/แยกบัญชี ----------
++test('ยกเลิก: ลบไฟล์และผล OCR; ลบทีละภาพได้; หลังยกเลิกเพิ่ม/อ่านไม่ได้', async () => {
++  const up = await upload(ann, await png());
++  const extra = await upload(ann, await png('#444'), up.body.import_id);
++  const before = (await filesOnDisk()).length;
++  assert.equal((await send(ann, 'DELETE', `/running/images/${extra.body.image.id}`)).status, 204);
++  assert.equal((await filesOnDisk()).length, before - 1);
++  await runOcr(ann, up.body.import_id);
++  assert.equal((await send(ann, 'DELETE', `/running/imports/${up.body.import_id}`)).status, 204);
++  assert.equal((await filesOnDisk()).length, before - 2);
++  const [[state]] = await ctx.pool.execute('SELECT status, extracted FROM running_import_logs WHERE id = ?', [up.body.import_id]);
++  assert.deepEqual([state.status, state.extracted], ['cancelled', null]);
++  assert.equal((await upload(ann, await png(), up.body.import_id)).status, 409);
++  assert.equal((await runOcr(ann, up.body.import_id)).status, 409);
++});
++
++test('แยกข้อมูลระหว่างบัญชี: คนอื่นได้ 404 ทุกทาง', async () => {
++  const up = await upload(ann, await png());
++  const { import_id: id, image } = up.body;
++  const files = (await filesOnDisk()).length;
++  assert.equal((await send(bob, 'GET', `/running/imports/${id}`)).status, 404);
++  assert.equal((await send(bob, 'GET', `/running/images/${image.id}`)).status, 404);
++  assert.equal((await send(bob, 'DELETE', `/running/images/${image.id}`)).status, 404);
++  assert.equal((await send(bob, 'DELETE', `/running/imports/${id}`)).status, 404);
++  assert.equal((await runOcr(bob, id)).status, 404);
++  assert.equal((await upload(bob, await png(), id)).status, 404);
++  assert.equal((await send(bob, 'GET', '/running/images/abc')).status, 404);
++  assert.equal((await send(bob, 'GET', '/running/images/..%2F..%2Fetc%2Fpasswd')).status, 404);
++  assert.equal((await filesOnDisk()).length, files); // ไม่มีอะไรถูกลบ/เพิ่ม
++  assert.equal((await send(ann, 'GET', `/running/images/${image.id}`)).status, 200);
++  await send(ann, 'DELETE', `/running/imports/${id}`);
++});
++
++test('ไม่ให้ชื่อไฟล์จากผู้ใช้หรือ path แปลกๆ เข้าถึงดิสก์', () => {
++  const images = require('../src/modules/running/services/imageService');
++  for (const bad of ['../x.png', 'a/b.png', '..\\x.png', 'abc.png', `${'a'.repeat(32)}.exe`, '']) {
++    assert.throws(() => images.filePath(bad), (e) => e.status === 404);
++  }
++  assert.ok(images.filePath(`${'a'.repeat(32)}.png`).startsWith(images.storageDir()));
++});
++
++test('Transaction: อัปโหลดที่ DB ล้มเหลวไม่ทิ้งไฟล์กำพร้า', async () => {
++  const up = await upload(ann, await png());
++  await send(ann, 'DELETE', `/running/imports/${up.body.import_id}`);
++  const before = (await filesOnDisk()).length;
++  // import_id ที่ไม่มีอยู่ → ปฏิเสธหลังบันทึกไฟล์แล้ว ต้องลบไฟล์คืน
++  assert.equal((await upload(ann, await png(), 999999999)).status, 404);
++  assert.equal((await filesOnDisk()).length, before);
++});

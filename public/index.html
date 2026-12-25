@@ -492,6 +492,61 @@
         </div>
       </section>
 
+      <section id="running-upload-page" hidden>
+        <div id="run-up-step" class="stack">
+          <article class="card stack">
+            <h2><i data-lucide="upload"></i>อัปโหลดภาพหน้าจอการวิ่ง</h2>
+            <p class="muted note">เลือกภาพจาก Huawei Health ได้หลายภาพต่อการวิ่งหนึ่งครั้ง (JPG, PNG, WebP ไม่เกิน 8 MB ต่อภาพ สูงสุด 6 ภาพ) ระบบอ่านข้อความในเครื่องนี้เอง ไม่ส่งภาพออกอินเทอร์เน็ต</p>
+            <label id="run-drop" class="run-drop" for="run-files">
+              <i data-lucide="image-plus"></i>
+              <strong>แตะเพื่อเลือกภาพ หรือลากไฟล์มาวางที่นี่</strong>
+              <span class="muted">ภาพจะแสดงตัวอย่างก่อนอัปโหลด</span>
+            </label>
+            <input id="run-files" class="run-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+            <ul id="run-previews" class="run-previews"></ul>
+            <p id="run-up-message" class="form-message" role="alert"></p>
+            <div id="run-progress" hidden>
+              <progress id="run-progress-bar" max="100"></progress>
+              <p id="run-progress-text" class="muted note" role="status"></p>
+            </div>
+            <div class="toolbar">
+              <button type="button" class="primary" id="run-start" disabled><i data-lucide="scan-text"></i>อ่านข้อมูลจากภาพ</button>
+              <button type="button" id="run-clear" disabled><i data-lucide="x"></i>ล้างภาพทั้งหมด</button>
+            </div>
+          </article>
+        </div>
+
+        <div id="run-review-step" class="stack" hidden>
+          <article class="card stack">
+            <h2><i data-lucide="clipboard-check"></i>ตรวจข้อมูลที่อ่านได้</h2>
+            <p class="muted note">ระบบอ่านจากภาพโดยอัตโนมัติ อาจผิดพลาดได้ ช่องที่อ่านไม่ได้จะเว้นว่าง ไม่มีการเดาค่า ตรวจกับภาพต้นฉบับแล้วแก้ไขได้ ยังไม่มีอะไรถูกบันทึกจนกว่าคุณจะยืนยัน</p>
+            <ul id="run-review-warnings" class="run-warnings"></ul>
+            <div id="run-review-images" class="run-review-images"></div>
+          </article>
+          <form id="run-review-form" class="card stack" novalidate>
+            <div id="run-review-fields" class="stack"></div>
+            <h3>Lap</h3>
+            <p id="run-laps-empty" class="muted note">ไม่พบข้อมูล lap ในภาพ</p>
+            <div class="run-laps-wrap" id="run-laps-wrap" hidden>
+              <table class="run-laps">
+                <thead><tr><th>#</th><th>ระยะ (กม.)</th><th>เวลา</th><th>Pace (/กม.)</th><th>HR</th><th></th></tr></thead>
+                <tbody id="run-laps"></tbody>
+              </table>
+            </div>
+            <details class="run-ocr-text">
+              <summary>ข้อความ OCR ต้นฉบับ</summary>
+              <div id="run-ocr-text" class="stack"></div>
+            </details>
+            <p id="run-review-message" class="form-message" role="alert"></p>
+            <p class="muted note">การบันทึกเป็นกิจกรรม (พร้อมตรวจรายการซ้ำ) จะเปิดใช้ใน Milestone 3 ตอนนี้ตรวจและแก้ค่าได้ หรือยกเลิกการนำเข้า</p>
+            <div class="toolbar">
+              <button type="button" id="run-rerun"><i data-lucide="refresh-cw"></i>อ่านภาพอีกครั้ง</button>
+              <button type="button" id="run-cancel"><i data-lucide="trash-2"></i>ยกเลิกการนำเข้า</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
       <section id="members-page" class="settings" hidden>
         <article class="card">
           <h2>สมาชิกทั้งหมด</h2>

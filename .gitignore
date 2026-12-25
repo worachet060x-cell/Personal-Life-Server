@@ -6,3 +6,6 @@ node_modules/
 *.sql.bak
 .DS_Store
 Thumbs.db
+
+# ภาพหน้าจอการวิ่ง (ข้อมูลส่วนตัว ห้าม commit)
+storage/

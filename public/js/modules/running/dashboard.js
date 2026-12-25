@@ -64,7 +64,7 @@ function render(data) {
   $('#running-empty').hidden = !empty;
   $('#running-empty-text').textContent = allTime.activities
     ? 'ไม่มีการวิ่งในช่วงนี้ ลองเลือกช่วงเวลาอื่น'
-    : 'ยังไม่มีข้อมูลการวิ่ง การอัปโหลดภาพหน้าจอจะมาในขั้นถัดไป';
+    : 'ยังไม่มีข้อมูลการวิ่ง เริ่มจากเมนู "อัปโหลดกิจกรรม"';
   $('#running-stats').hidden = empty;
   if (empty) return;
 
