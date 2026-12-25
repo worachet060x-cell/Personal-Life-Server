@@ -1,0 +1,759 @@
+diff --git a/DEVELOPMENT.md b/DEVELOPMENT.md
+new file mode 100644
+index 0000000..ebd4b83
+--- /dev/null
++++ b/DEVELOPMENT.md
+@@ -0,0 +1,20 @@
++# Development Log
++
++## Running module (Personal Running AI)
++
++| Milestone | สถานะ |
++|---|---|
++| 1. โครงสร้าง, migration 007, API dashboard, เมนู, หน้า Dashboard | เสร็จ |
++| 2. อัปโหลดภาพหน้าจอ, OCR (Tesseract.js), ตรวจและแก้ข้อมูล | ยังไม่เริ่ม |
++| 3. บันทึกกิจกรรม, ตรวจข้อมูลซ้ำ, ประวัติ, รายละเอียด | ยังไม่เริ่ม |
++| 4. ทดสอบความปลอดภัยและ regression รอบสุดท้าย | ยังไม่เริ่ม |
++
++### การทดสอบ Milestone 1
++- MariaDB 10.11 (เครื่องจริงใช้ของ XAMPP ให้รัน `npm test` ซ้ำ)
++- ก่อนแก้: 82/82 ผ่าน, หลังแก้: 91/91 ผ่าน
++- เปิดหน้าเว็บด้วย Chromium ขนาด 1280px และ 390px: ไม่มี console error
++
++### ข้อจำกัดที่ทราบ
++- ยังไม่มีทางเพิ่มกิจกรรมจากหน้าเว็บ Dashboard จึงว่างจนกว่าจะทำ Milestone 2-3 เสร็จ
++- ตาราง `running_activity_samples`, `running_personal_records`, `running_heart_rate_zones` เลื่อนไป Phase 2
++- `database/schema.sql` ไม่มีตาราง Finance และ Running ให้สร้างด้วย `npm run db:init`
+diff --git a/README.md b/README.md
+index 48b0eaa..e864360 100644
+--- a/README.md
++++ b/README.md
+@@ -7,6 +7,7 @@
+ |---|---|
+ | **Fitness** | แคลอรี่ โภชนาการ น้ำ ร่างกาย แผนซ้อม สถิติ |
+ | **Finance** | รายรับ-รายจ่าย หมวดหมู่ เงินเก็บ สรุปรายวัน/สัปดาห์/เดือน รายการประจำ หนี้สิน |
++| **Running** | Dashboard การวิ่ง (กำลังพัฒนา ดู [DEVELOPMENT.md](DEVELOPMENT.md)) อัปเกรดแล้วต้องรัน `npm run db:init` |
+ 
+ เพิ่มแอปใหม่ได้โดยสร้างโมดูลของมันเอง ดู [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+ 
+diff --git a/database/migrations/007_running.sql b/database/migrations/007_running.sql
+new file mode 100644
+index 0000000..91721e3
+--- /dev/null
++++ b/database/migrations/007_running.sql
+@@ -0,0 +1,90 @@
++-- Running: กิจกรรมวิ่ง, การนำเข้าจากภาพหน้าจอ, รูป และ lap (รันซ้ำได้ ไม่แตะตารางเดิม)
++-- หน่วยกลาง: ระยะ/ความชัน = เมตร, เวลา = วินาที, pace = วินาที/กม., HR = bpm, cadence = ก้าว/นาที
++-- ช่องที่อ่านไม่ได้หรือไม่มีในภาพเป็น NULL เสมอ
++
++-- เก็บเฉพาะกิจกรรมที่ผู้ใช้ยืนยันแล้ว
++CREATE TABLE IF NOT EXISTS running_activities (
++  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
++  user_id          INT UNSIGNED NOT NULL,
++  activity_date    DATE NOT NULL,
++  start_time       TIME NULL,
++  distance_m       INT UNSIGNED NULL,
++  duration_s       INT UNSIGNED NULL,
++  calories_kcal    INT UNSIGNED NULL,
++  avg_pace_s_km    SMALLINT UNSIGNED NULL,
++  best_pace_s_km   SMALLINT UNSIGNED NULL,
++  avg_hr           SMALLINT UNSIGNED NULL,
++  max_hr           SMALLINT UNSIGNED NULL,
++  avg_cadence      SMALLINT UNSIGNED NULL,
++  max_cadence      SMALLINT UNSIGNED NULL,
++  stride_length_cm SMALLINT UNSIGNED NULL,
++  elevation_gain_m INT UNSIGNED NULL,
++  vo2max           DECIMAL(4,1) NULL,
++  training_effect  DECIMAL(2,1) NULL,
++  aerobic_te       DECIMAL(2,1) NULL,
++  anaerobic_te     DECIMAL(2,1) NULL,
++  notes            VARCHAR(500) NULL,
++  source           ENUM('screenshot','manual') NOT NULL DEFAULT 'screenshot',
++  source_values    LONGTEXT NULL,              -- JSON ค่าดิบตามที่อ่านได้ก่อนแปลงหน่วย
++  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
++  updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++  PRIMARY KEY (id),
++  KEY idx_run_act_user_date (user_id, activity_date, start_time),
++  CONSTRAINT fk_run_act_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
++  CONSTRAINT chk_run_act_distance CHECK (distance_m > 0),
++  CONSTRAINT chk_run_act_duration CHECK (duration_s > 0)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
++
++-- การนำเข้าหนึ่งครั้ง = หลายภาพของการวิ่งครั้งเดียว ยังไม่ใช่กิจกรรมจนกว่าจะยืนยัน
++CREATE TABLE IF NOT EXISTS running_import_logs (
++  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
++  user_id        INT UNSIGNED NOT NULL,
++  activity_id    INT UNSIGNED NULL,
++  status         ENUM('uploaded','processing','review','confirmed','cancelled','failed') NOT NULL DEFAULT 'uploaded',
++  extracted      LONGTEXT NULL,               -- JSON ค่าที่ OCR ดึงได้ รอผู้ใช้ตรวจ
++  error_message  VARCHAR(300) NULL,
++  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
++  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
++  PRIMARY KEY (id),
++  KEY idx_run_import_user (user_id, status),
++  CONSTRAINT fk_run_import_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
++  CONSTRAINT fk_run_import_act FOREIGN KEY (activity_id) REFERENCES running_activities (id) ON DELETE SET NULL
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
++
++-- ตัวไฟล์ภาพอยู่บนดิสก์นอก public/ ตารางนี้เก็บเฉพาะชื่อไฟล์สุ่มและผล OCR
++CREATE TABLE IF NOT EXISTS running_activity_images (
++  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
++  user_id        INT UNSIGNED NOT NULL,
++  import_id      INT UNSIGNED NOT NULL,
++  activity_id    INT UNSIGNED NULL,
++  file_name      VARCHAR(80) NOT NULL,
++  mime_type      VARCHAR(20) NOT NULL,
++  size_bytes     INT UNSIGNED NOT NULL,
++  ocr_text       TEXT NULL,
++  ocr_confidence DECIMAL(5,2) NULL,
++  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
++  PRIMARY KEY (id),
++  UNIQUE KEY uq_run_img_file (file_name),
++  KEY idx_run_img_user (user_id),
++  KEY idx_run_img_import (import_id),
++  KEY idx_run_img_act (activity_id),
++  CONSTRAINT fk_run_img_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
++  CONSTRAINT fk_run_img_import FOREIGN KEY (import_id) REFERENCES running_import_logs (id) ON DELETE CASCADE,
++  CONSTRAINT fk_run_img_act FOREIGN KEY (activity_id) REFERENCES running_activities (id) ON DELETE CASCADE
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
++
++CREATE TABLE IF NOT EXISTS running_activity_laps (
++  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
++  user_id     INT UNSIGNED NOT NULL,
++  activity_id INT UNSIGNED NOT NULL,
++  lap_number  SMALLINT UNSIGNED NOT NULL,
++  distance_m  INT UNSIGNED NULL,
++  duration_s  INT UNSIGNED NULL,
++  pace_s_km   SMALLINT UNSIGNED NULL,
++  avg_hr      SMALLINT UNSIGNED NULL,
++  PRIMARY KEY (id),
++  UNIQUE KEY uq_run_lap (activity_id, lap_number),
++  KEY idx_run_lap_user (user_id),
++  CONSTRAINT fk_run_lap_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
++  CONSTRAINT fk_run_lap_act FOREIGN KEY (activity_id) REFERENCES running_activities (id) ON DELETE CASCADE
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 11e8a88..feba4ba 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -162,3 +162,15 @@ erDiagram
+   ล็อกแถวต้นแบบ (`FOR UPDATE`) แล้วลง + เลื่อน `next_date` ใน transaction เดียว เปิดหลายหน้าพร้อมกันจึงไม่ลงซ้ำ
+   ลงย้อนได้สูงสุด 400 รอบต่อคำขอ (ที่เหลือลงในคำขอถัดไป)
+ - **รอบเดือน/ปี ยึด `anchor_day`** (วันของเดือนตอนตั้ง) ไม่ใช่วันของรอบก่อนหน้า 31 ม.ค. -> 28 ก.พ. -> 31 มี.ค.
++
++
++## Running
++| Endpoint | หน้าที่ |
++|---|---|
++| `GET /api/running/dashboard?from=&to=` | ยอดรวม ค่าเฉลี่ย ระยะรายสัปดาห์/เดือน กิจกรรมล่าสุด (ค่าเริ่มต้น 90 วัน ไม่เกิน 366 วัน) |
++
++ตาราง (migration 007): `running_activities`, `running_import_logs`, `running_activity_images`, `running_activity_laps`
++
++- หน่วยกลาง: เมตร, วินาที, วินาที/กม., bpm, ก้าว/นาที ช่องที่ไม่มีข้อมูลเป็น `NULL`
++- `running_activities` เก็บเฉพาะกิจกรรมที่ยืนยันแล้ว ข้อมูลรอตรวจอยู่ใน `running_import_logs`
++- Pace เฉลี่ย = เวลารวม / ระยะรวม, HR เฉลี่ยถ่วงน้ำหนักด้วยเวลา
+diff --git a/package.json b/package.json
+index 305e922..2a0e46d 100644
+--- a/package.json
++++ b/package.json
+@@ -12,7 +12,7 @@
+     "db:seed": "node scripts/seed.js",
+     "user:admin": "node scripts/user.js admin",
+     "user:reset": "node scripts/user.js reset",
+-    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js"
++    "test": "node --test --test-concurrency=1 tests/app.test.js tests/db.test.js tests/auth.test.js tests/food.test.js tests/health.test.js tests/analytics.test.js tests/admin.test.js tests/hardening.test.js tests/workout.test.js tests/finance.test.js tests/recurring.test.js tests/running.test.js"
+   },
+   "license": "UNLICENSED",
+   "dependencies": {
+diff --git a/public/index.html b/public/index.html
+index 0b8efab..f7acbd0 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -7,6 +7,7 @@
+   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+   <title>Personal Life Server</title>
+   <link rel="stylesheet" href="/css/main.css">
++  <link rel="stylesheet" href="/js/modules/running/styles.css">
+ </head>
+ <body>
+   <p id="loading" class="center muted">กำลังโหลด…</p>
+@@ -446,6 +447,51 @@
+         <div id="rec-list" class="stack"></div>
+       </section>
+ 
++      <section id="running-page" hidden>
++        <div class="toolbar" role="group" aria-label="ช่วงเวลา">
++          <button type="button" data-run-range="30">30 วัน</button>
++          <button type="button" data-run-range="90">90 วัน</button>
++          <button type="button" data-run-range="365">1 ปี</button>
++          <button type="button" data-run-range="custom">กำหนดเอง</button>
++        </div>
++        <form id="running-range-form" class="card range" novalidate hidden>
++          <label>จาก<input type="date" name="from" min="2000-01-01"></label>
++          <label>ถึง<input type="date" name="to" min="2000-01-01"></label>
++          <button class="primary" type="submit">ดูข้อมูล</button>
++          <p class="form-message" role="alert"></p>
++        </form>
++        <div id="running-body" hidden>
++          <dl id="running-headline" class="tiles"></dl>
++          <p id="running-range-label" class="muted"></p>
++          <div id="running-empty" class="card empty" hidden>
++            <i data-lucide="footprints"></i>
++            <p id="running-empty-text" class="muted"></p>
++          </div>
++          <div id="running-stats">
++            <dl id="running-totals" class="tiles"></dl>
++            <div class="grid">
++              <article class="card span">
++                <h2>ระยะรายสัปดาห์</h2>
++                <div class="chart small"><canvas id="running-weekly" role="img" aria-label="กราฟระยะวิ่งรายสัปดาห์"></canvas></div>
++              </article>
++              <article class="card span">
++                <h2>ระยะรายเดือน</h2>
++                <div class="chart small"><canvas id="running-monthly" role="img" aria-label="กราฟระยะวิ่งรายเดือน"></canvas></div>
++              </article>
++              <article class="card span">
++                <h2>ผลการวิ่งล่าสุด</h2>
++                <p id="running-latest-date" class="muted"></p>
++                <dl id="running-latest" class="tiles"></dl>
++              </article>
++              <article class="card span">
++                <h2>กิจกรรมล่าสุด</h2>
++                <ul id="running-recent" class="list"></ul>
++              </article>
++            </div>
++          </div>
++        </div>
++      </section>
++
+       <section id="members-page" class="settings" hidden>
+         <article class="card">
+           <h2>สมาชิกทั้งหมด</h2>
+diff --git a/public/js/app.js b/public/js/app.js
+index 7e3a5b2..d41846a 100644
+--- a/public/js/app.js
++++ b/public/js/app.js
+@@ -4,9 +4,10 @@ import { $, el, icons, today, shiftDate, pageError, handleForm, showSuccess } fr
+ import { showMembers } from './system/members.js';
+ import fitness from './modules/fitness/index.js';
+ import finance from './modules/finance/index.js';
++import running from './modules/running/index.js';
+ 
+ // เพิ่มแอปใหม่: สร้างโฟลเดอร์ modules/<ชื่อ>/ พร้อม index.js แล้วใส่ไว้ในรายการนี้
+-const MODULES = [fitness, finance];
++const MODULES = [fitness, finance, running];
+ 
+ const HOME = 'home';
+ // หน้าระบบที่ไม่ใช่ของแอปใดแอปหนึ่ง
+diff --git a/public/js/modules/running/dashboard.js b/public/js/modules/running/dashboard.js
+new file mode 100644
+index 0000000..c57439b
+--- /dev/null
++++ b/public/js/modules/running/dashboard.js
+@@ -0,0 +1,139 @@
++import { api } from '../../api.js';
++import { $, el, num, today, shiftDate, shortDate, latestOnly, pageError, handleForm, clearMessages } from '../../ui.js';
++import { barChart } from '../../charts.js';
++
++const form = $('#running-range-form');
++let range = '90'; // '30' | '90' | '365' | 'custom'
++let custom = null;
++
++const dateFormat = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short', year: '2-digit' });
++const monthFormat = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'short', year: '2-digit' });
++const asDate = (date) => new Date(`${date}T00:00:00Z`);
++
++const km = (meters) => (meters / 1000).toLocaleString('th-TH', { maximumFractionDigits: 2 });
++const two = (value) => String(value).padStart(2, '0');
++const clock = (seconds) => {
++  const h = Math.floor(seconds / 3600);
++  const m = Math.floor((seconds % 3600) / 60);
++  const s = seconds % 60;
++  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
++};
++const pace = (seconds) => (seconds === null ? null : clock(seconds));
++
++const tile = (label, value, unit) => el('div', {}, el('dt', {}, label),
++  el('dd', {}, value ?? '–', value === null || !unit ? null : el('small', {}, ` ${unit}`)));
++
++const line = (activity) => [
++  activity.distance_m === null ? null : `${km(activity.distance_m)} กม.`,
++  activity.duration_s === null ? null : clock(activity.duration_s),
++  activity.avg_pace_s_km === null ? null : `${pace(activity.avg_pace_s_km)} /กม.`,
++  activity.avg_hr === null ? null : `HR ${activity.avg_hr}`,
++].filter(Boolean).join(' · ') || 'ไม่มีรายละเอียด';
++
++const when = (activity) => `${dateFormat.format(asDate(activity.activity_date))}`
++  + `${activity.start_time ? ` ${activity.start_time.slice(0, 5)}` : ''}`;
++
++function renderLatest(activity) {
++  const rows = [
++    ['ระยะ', activity.distance_m === null ? null : km(activity.distance_m), 'กม.'],
++    ['เวลา', activity.duration_s === null ? null : clock(activity.duration_s), ''],
++    ['Pace เฉลี่ย', pace(activity.avg_pace_s_km), '/กม.'],
++    ['HR เฉลี่ย', activity.avg_hr, 'bpm'],
++    ['HR สูงสุด', activity.max_hr, 'bpm'],
++    ['Cadence', activity.avg_cadence, 'spm'],
++    ['แคลอรี่', activity.calories_kcal === null ? null : num(activity.calories_kcal), 'kcal'],
++    ['VO2max', activity.vo2max, ''],
++  ];
++  $('#running-latest-date').textContent = when(activity);
++  $('#running-latest').replaceChildren(...rows.map((row) => tile(...row)));
++}
++
++function render(data) {
++  if (!data) return;
++  const { totals, all_time: allTime, this_week: week, this_month: month } = data;
++  $('#running-body').hidden = false;
++  $('#running-range-label').textContent = `${dateFormat.format(asDate(data.from))} – ${dateFormat.format(asDate(data.to))}`;
++  $('#running-headline').replaceChildren(
++    tile('ระยะสะสมทั้งหมด', km(allTime.distance_m), 'กม.'),
++    tile('กิจกรรมทั้งหมด', num(allTime.activities), 'ครั้ง'),
++    tile('สัปดาห์นี้', km(week.distance_m), 'กม.'),
++    tile('เดือนนี้', km(month.distance_m), 'กม.'),
++  );
++
++  const empty = totals.activities === 0;
++  $('#running-empty').hidden = !empty;
++  $('#running-empty-text').textContent = allTime.activities
++    ? 'ไม่มีการวิ่งในช่วงนี้ ลองเลือกช่วงเวลาอื่น'
++    : 'ยังไม่มีข้อมูลการวิ่ง การอัปโหลดภาพหน้าจอจะมาในขั้นถัดไป';
++  $('#running-stats').hidden = empty;
++  if (empty) return;
++
++  $('#running-totals').replaceChildren(
++    tile('ระยะในช่วง', km(totals.distance_m), 'กม.'),
++    tile('กิจกรรมในช่วง', num(totals.activities), 'ครั้ง'),
++    tile('Pace เฉลี่ย', pace(totals.avg_pace_s_km), '/กม.'),
++    tile('HR เฉลี่ย', totals.avg_hr, 'bpm'),
++  );
++  barChart($('#running-weekly'), {
++    labels: data.weeks.map((week_) => shortDate(week_.start)),
++    values: data.weeks.map((week_) => week_.distance_m / 1000),
++    unit: 'กม.',
++  });
++  barChart($('#running-monthly'), {
++    labels: data.months.map((item) => monthFormat.format(asDate(item.start))),
++    values: data.months.map((item) => item.distance_m / 1000),
++    unit: 'กม.',
++  });
++  renderLatest(data.latest);
++  $('#running-recent').replaceChildren(...data.recent.map((activity) => el('li', {},
++    el('div', { class: 'grow' },
++      el('strong', { class: 'block' }, when(activity)),
++      el('span', { class: 'muted' }, line(activity))))));
++}
++
++const load = latestOnly(async () => {
++  pageError();
++  const to = range === 'custom' ? custom.to : today();
++  const from = range === 'custom' ? custom.from : shiftDate(to, -(Number(range) - 1));
++  try {
++    return await api('GET', `/running/dashboard?from=${from}&to=${to}`);
++  } catch (error) {
++    pageError(error);
++    $('#running-body').hidden = true;
++    return null;
++  }
++}, render);
++
++function showRangeButtons() {
++  for (const button of document.querySelectorAll('[data-run-range]')) {
++    button.setAttribute('aria-pressed', String(button.dataset.runRange === range));
++  }
++  form.hidden = range !== 'custom';
++}
++
++export function showRunningDashboard() {
++  showRangeButtons();
++  form.elements.from.max = today();
++  form.elements.to.max = today();
++  if (range !== 'custom' || custom) load();
++}
++
++for (const button of document.querySelectorAll('[data-run-range]')) {
++  button.addEventListener('click', () => {
++    range = button.dataset.runRange;
++    clearMessages(form);
++    if (range === 'custom') {
++      form.elements.from.value ||= shiftDate(today(), -89);
++      form.elements.to.value ||= today();
++      custom = { from: form.elements.from.value, to: form.elements.to.value };
++    }
++    showRangeButtons();
++    load();
++  });
++}
++
++handleForm(form, async ({ from, to }) => {
++  if (!from || !to || from > to) throw new Error('เลือกวันเริ่มและวันสิ้นสุดให้ถูกต้อง');
++  custom = { from, to };
++  await load();
++});
+diff --git a/public/js/modules/running/index.js b/public/js/modules/running/index.js
+new file mode 100644
+index 0000000..ca14268
+--- /dev/null
++++ b/public/js/modules/running/index.js
+@@ -0,0 +1,12 @@
++// โมดูล Running: ลงทะเบียนหน้าและเมนูของแอปนี้
++import { showRunningDashboard } from './dashboard.js';
++
++export default {
++  id: 'running',
++  title: 'Running',
++  icon: 'footprints',
++  description: 'ระยะวิ่ง pace heart rate และพัฒนาการ',
++  pages: {
++    running: { title: 'Running Dashboard', section: 'running-page', icon: 'footprints', load: () => showRunningDashboard() },
++  },
++};
+diff --git a/public/js/modules/running/styles.css b/public/js/modules/running/styles.css
+new file mode 100644
+index 0000000..00610e1
+--- /dev/null
++++ b/public/js/modules/running/styles.css
+@@ -0,0 +1,13 @@
++/* Running: สีประจำโมดูล ใช้เฉพาะภายในหน้า Running (ส่วนอื่นใช้ css/main.css) */
++#running-page { --running: #ff8a4c; display: flex; flex-direction: column; gap: 16px; }
++#running-page .toolbar, #running-page .tiles, #running-page .range { margin: 0; }
++#running-headline > div { border-top: 3px solid var(--running); }
++#running-headline dd { font-size: 2rem; }
++#running-stats, #running-body { display: flex; flex-direction: column; gap: 16px; }
++#running-latest { grid-template-columns: repeat(4, minmax(0, 1fr)); }
++#running-latest > div { background: var(--raised); }
++
++@media (max-width: 800px) {
++  #running-page .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
++  #running-headline dd { font-size: 1.6rem; }
++}
+diff --git a/src/modules/running/controllers/analyticsController.js b/src/modules/running/controllers/analyticsController.js
+new file mode 100644
+index 0000000..0541bc6
+--- /dev/null
++++ b/src/modules/running/controllers/analyticsController.js
+@@ -0,0 +1,11 @@
++const analyticsService = require('../services/analyticsService');
++const { parseRange } = require('../validators/activityValidator');
++const { bangkokDate } = require('../../../utils/date');
++
++async function dashboard(req, res) {
++  const today = bangkokDate();
++  const range = parseRange(req.query, today);
++  res.json(await analyticsService.getDashboard(req.session.userId, range, today));
++}
++
++module.exports = { dashboard };
+diff --git a/src/modules/running/routes.js b/src/modules/running/routes.js
+new file mode 100644
+index 0000000..3fb7959
+--- /dev/null
++++ b/src/modules/running/routes.js
+@@ -0,0 +1,7 @@
++// Running: กิจกรรมวิ่งและสถิติ
++// เรียกหลัง requireAuth แล้ว ทุก route จึงต้อง login โดยอัตโนมัติ
++const analytics = require('./controllers/analyticsController');
++
++module.exports = function registerRunning(router) {
++  router.get('/running/dashboard', analytics.dashboard);
++};
+diff --git a/src/modules/running/services/analyticsService.js b/src/modules/running/services/analyticsService.js
+new file mode 100644
+index 0000000..796ebbc
+--- /dev/null
++++ b/src/modules/running/services/analyticsService.js
+@@ -0,0 +1,94 @@
++// สถิติคำนวณจากกิจกรรมที่ยืนยันแล้วเท่านั้น ไม่มีข้อมูล = null (ไม่เดาค่า)
++const pool = require('../../../config/database');
++const { addDays } = require('../../../utils/date');
++const { paceSecondsPerKm } = require('../utils/pace');
++
++const RECENT_LIMIT = 5;
++const COLUMNS = `id, activity_date, start_time, distance_m, duration_s, calories_kcal, avg_pace_s_km,
++  avg_hr, max_hr, avg_cadence, vo2max`;
++
++/** สัปดาห์เริ่มวันจันทร์ */
++function weekStart(date) {
++  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
++  return addDays(date, -((weekday + 6) % 7));
++}
++const monthStart = (date) => `${date.slice(0, 7)}-01`;
++const nextMonth = (date) => monthStart(addDays(monthStart(date), 32));
++
++const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
++
++function present(row) {
++  return {
++    ...row,
++    vo2max: row.vo2max === null ? null : Number(row.vo2max),
++    // ค่าที่อ่านจากนาฬิกามาก่อน ถ้าไม่มีจึงคำนวณจากระยะและเวลา
++    avg_pace_s_km: row.avg_pace_s_km ?? paceSecondsPerKm(row.distance_m, row.duration_s),
++  };
++}
++
++function totals(rows) {
++  // pace เฉลี่ยและ HR เฉลี่ยคิดเฉพาะกิจกรรมที่มีค่าครบ และถ่วงน้ำหนักด้วยระยะ/เวลา
++  const paced = rows.filter((row) => row.distance_m && row.duration_s);
++  const withHr = rows.filter((row) => row.avg_hr && row.duration_s);
++  const hrSeconds = sum(withHr, 'duration_s');
++  return {
++    activities: rows.length,
++    distance_m: sum(rows, 'distance_m'),
++    duration_s: sum(rows, 'duration_s'),
++    avg_pace_s_km: paceSecondsPerKm(sum(paced, 'distance_m'), sum(paced, 'duration_s')),
++    avg_hr: hrSeconds ? Math.round(withHr.reduce((t, row) => t + row.avg_hr * row.duration_s, 0) / hrSeconds) : null,
++  };
++}
++
++/** ช่วงสัปดาห์/เดือนทั้งหมดใน from-to รวมช่วงที่ไม่ได้วิ่ง (ระยะ 0) */
++function series(rows, from, to, startOf, next) {
++  const groups = new Map();
++  for (let start = startOf(from); start <= to; start = next(start)) {
++    groups.set(start, { start, activities: 0, distance_m: 0 });
++  }
++  for (const row of rows) {
++    const group = groups.get(startOf(row.activity_date));
++    group.activities += 1;
++    group.distance_m += row.distance_m ?? 0;
++  }
++  return [...groups.values()];
++}
++
++async function getDashboard(userId, { from, to }, today) {
++  const since = async (start) => {
++    const [[row]] = await pool.execute(
++      `SELECT COUNT(*) AS activities, COALESCE(SUM(distance_m), 0) AS distance_m
++       FROM running_activities WHERE user_id = ? AND activity_date BETWEEN ? AND ?`,
++      [userId, start, today],
++    );
++    return { from: start, activities: Number(row.activities), distance_m: Number(row.distance_m) };
++  };
++
++  const [[rows], week, month, allTime] = await Promise.all([
++    pool.execute(
++      `SELECT ${COLUMNS} FROM running_activities
++       WHERE user_id = ? AND activity_date BETWEEN ? AND ?
++       ORDER BY activity_date DESC, start_time DESC, id DESC`,
++      [userId, from, to],
++    ),
++    since(weekStart(today)),
++    since(monthStart(today)),
++    since('2000-01-01'),
++  ]);
++  const activities = rows.map(present);
++
++  return {
++    from,
++    to,
++    totals: totals(activities),
++    all_time: { activities: allTime.activities, distance_m: allTime.distance_m },
++    this_week: week,
++    this_month: month,
++    weeks: series(activities, from, to, weekStart, (date) => addDays(date, 7)),
++    months: series(activities, from, to, monthStart, nextMonth),
++    recent: activities.slice(0, RECENT_LIMIT),
++    latest: activities[0] ?? null,
++  };
++}
++
++module.exports = { getDashboard };
+diff --git a/src/modules/running/utils/pace.js b/src/modules/running/utils/pace.js
+new file mode 100644
+index 0000000..e9c87c3
+--- /dev/null
++++ b/src/modules/running/utils/pace.js
+@@ -0,0 +1,7 @@
++/** pace (วินาที/กม.) จากระยะ (เมตร) และเวลา (วินาที); ข้อมูลไม่พอ = null */
++function paceSecondsPerKm(distanceM, durationS) {
++  if (!(distanceM > 0) || !(durationS > 0)) return null;
++  return Math.round((durationS * 1000) / distanceM);
++}
++
++module.exports = { paceSecondsPerKm };
+diff --git a/src/modules/running/validators/activityValidator.js b/src/modules/running/validators/activityValidator.js
+new file mode 100644
+index 0000000..15339ed
+--- /dev/null
++++ b/src/modules/running/validators/activityValidator.js
+@@ -0,0 +1,24 @@
++const HttpError = require('../../../utils/httpError');
++const { isCalendarDate, addDays } = require('../../../utils/date');
++
++const DEFAULT_DAYS = 90;
++const MAX_DAYS = 366;
++
++/** ไม่ส่ง to = วันนี้, ไม่ส่ง from = 90 วันล่าสุด */
++function parseRange(query, today) {
++  const date = (value, fallback) => {
++    if (value === undefined || value === '') return fallback;
++    if (!isCalendarDate(value) || value < '2000-01-01' || value > today) {
++      throw new HttpError(400, 'วันที่ไม่ถูกต้อง');
++    }
++    return value;
++  };
++  const to = date(query.to, today);
++  const from = date(query.from, addDays(to, -(DEFAULT_DAYS - 1)));
++  if (from > to || from < addDays(to, -(MAX_DAYS - 1))) {
++    throw new HttpError(400, `ช่วงวันที่ต้องเรียงจากเก่าไปใหม่ และไม่เกิน ${MAX_DAYS} วัน`);
++  }
++  return { from, to };
++}
++
++module.exports = { parseRange, DEFAULT_DAYS, MAX_DAYS };
+diff --git a/src/routes/index.js b/src/routes/index.js
+index 4be434a..0128095 100644
+--- a/src/routes/index.js
++++ b/src/routes/index.js
+@@ -33,6 +33,7 @@ router.put('/profile', profile.updateProfile);
+ // ---------- โมดูลของแต่ละแอป (เพิ่มแอปใหม่: สร้าง src/modules/<ชื่อ>/routes.js แล้วลงทะเบียนที่นี่) ----------
+ require('../modules/fitness/routes')(router);
+ require('../modules/finance/routes')(router);
++require('../modules/running/routes')(router);
+ 
+ // ---------- ผู้ดูแลระบบ: จัดการบัญชีเท่านั้น ไม่มีทางอ่านข้อมูลสุขภาพของคนอื่น ----------
+ router.use('/admin', requireAdmin);
+diff --git a/tests/running.test.js b/tests/running.test.js
+new file mode 100644
+index 0000000..b29228e
+--- /dev/null
++++ b/tests/running.test.js
+@@ -0,0 +1,139 @@
++// Running Milestone 1: dashboard, ช่วงวันที่, การแยกข้อมูลระหว่างบัญชี และ migration รันซ้ำได้
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs/promises');
++const path = require('node:path');
++const mysql = require('mysql2/promise');
++const { startApp } = require('./helpers');
++const env = require('../src/config/env');
++const { bangkokDate, addDays } = require('../src/utils/date');
++const { paceSecondsPerKm } = require('../src/modules/running/utils/pace');
++
++let ctx;
++let ann;
++let bob;
++const today = bangkokDate();
++
++test.before(async () => {
++  ctx = await startApp();
++  ann = await ctx.account('run_ann');
++  bob = await ctx.account('run_bob');
++});
++test.after(() => ctx.stop());
++
++const dashboard = (user, query = '') => user.client.request('GET', `/running/dashboard${query}`);
++
++async function insert(user, date, values = {}) {
++  const row = { user_id: user.id, activity_date: date, ...values };
++  const keys = Object.keys(row);
++  const [result] = await ctx.pool.execute(
++    `INSERT INTO running_activities (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`,
++    Object.values(row),
++  );
++  return result.insertId;
++}
++
++test('ยังไม่มีกิจกรรม: ค่าเป็น 0 หรือ null ไม่มีสถิติปลอม', async () => {
++  const { status, body } = await dashboard(ann);
++  assert.equal(status, 200);
++  assert.deepEqual(body.totals, { activities: 0, distance_m: 0, duration_s: 0, avg_pace_s_km: null, avg_hr: null });
++  assert.deepEqual(body.all_time, { activities: 0, distance_m: 0 });
++  assert.equal(body.latest, null);
++  assert.deepEqual(body.recent, []);
++  assert.equal(body.to, today);
++  assert.equal(body.from, addDays(today, -89));
++});
++
++test('ต้อง login', async () => {
++  const guest = ctx.browser();
++  await guest.request('GET', '/auth/csrf');
++  assert.equal((await guest.request('GET', '/running/dashboard')).status, 401);
++});
++
++test('คำนวณยอดรวม ค่าเฉลี่ย กราฟ และรายการล่าสุด', async () => {
++  await insert(ann, today, {
++    start_time: '06:30:00', distance_m: 5000, duration_s: 1800, avg_hr: 150, vo2max: 45.5,
++  });
++  await insert(ann, addDays(today, -40), { distance_m: 10000, duration_s: 4200, avg_hr: 140, avg_pace_s_km: 421 });
++  await insert(ann, addDays(today, -41), {}); // ภาพที่อ่านค่าไม่ได้: ทุกช่องเป็น NULL
++  await insert(ann, addDays(today, -200), { distance_m: 3000, duration_s: 1200 });
++
++  const { body } = await dashboard(ann);
++  assert.equal(body.totals.activities, 3);
++  assert.equal(body.totals.distance_m, 15000);
++  assert.equal(body.totals.duration_s, 6000);
++  assert.equal(body.totals.avg_pace_s_km, 400); // 6000 วิ / 15 กม. ไม่ใช่เฉลี่ยของ pace
++  assert.equal(body.totals.avg_hr, 143); // ถ่วงน้ำหนักด้วยเวลา
++  assert.deepEqual(body.all_time, { activities: 4, distance_m: 18000 });
++  assert.equal(body.this_week.distance_m, 5000);
++  assert.equal(body.this_month.distance_m, 5000);
++  assert.equal(body.latest.avg_pace_s_km, 360); // ไม่มีค่าจากนาฬิกา จึงคำนวณให้
++  assert.equal(body.latest.vo2max, 45.5);
++  assert.equal(body.latest.start_time, '06:30:00');
++  assert.equal(body.recent.length, 3);
++  assert.equal(body.recent[1].avg_pace_s_km, 421); // ค่าจากนาฬิกาไม่ถูกเขียนทับ
++  assert.equal(body.recent[2].distance_m, null);
++  for (const series of [body.weeks, body.months]) {
++    assert.equal(series.reduce((total, item) => total + item.distance_m, 0), 15000);
++    assert.equal(series.reduce((total, item) => total + item.activities, 0), 3);
++  }
++  assert.ok(body.weeks.length >= 13 && body.weeks.some((week) => week.distance_m === 0));
++});
++
++test('กรองช่วงวันที่ และปฏิเสธช่วงที่ผิด', async () => {
++  const day = addDays(today, -40);
++  const { body } = await dashboard(ann, `?from=${day}&to=${day}`);
++  assert.equal(body.totals.activities, 1);
++  assert.equal(body.totals.distance_m, 10000);
++  assert.equal(body.this_week.distance_m, 5000, 'สัปดาห์นี้ไม่ขึ้นกับช่วงที่เลือก');
++
++  for (const query of [
++    '?from=abc', '?to=2026-02-30', `?to=${addDays(today, 1)}`, `?from=${today}&to=${day}`,
++    `?from=${addDays(today, -400)}`, '?from=2026-01-01&from=2026-01-02',
++  ]) {
++    assert.equal((await dashboard(ann, query)).status, 400, query);
++  }
++});
++
++test('ไม่เห็นข้อมูลของบัญชีอื่น และ user_id จาก query ไม่มีผล', async () => {
++  const { body } = await dashboard(bob, `?user_id=${ann.id}`);
++  assert.equal(body.totals.activities, 0);
++  assert.deepEqual(body.all_time, { activities: 0, distance_m: 0 });
++  assert.equal(body.latest, null);
++});
++
++test('ลบกิจกรรมแล้ว lap ถูกลบตาม และ lap เลขซ้ำไม่ได้', async () => {
++  const id = await insert(bob, today, { distance_m: 1000, duration_s: 360 });
++  const lap = () => ctx.pool.execute(
++    'INSERT INTO running_activity_laps (user_id, activity_id, lap_number, distance_m) VALUES (?, ?, 1, 1000)', [bob.id, id],
++  );
++  await lap();
++  await assert.rejects(lap(), { code: 'ER_DUP_ENTRY' });
++  await ctx.pool.execute('DELETE FROM running_activities WHERE id = ?', [id]);
++  const [rows] = await ctx.pool.execute('SELECT id FROM running_activity_laps WHERE activity_id = ?', [id]);
++  assert.equal(rows.length, 0);
++});
++
++test('migration 007 รันซ้ำได้โดยข้อมูลเดิมไม่หาย', async () => {
++  const sql = await fs.readFile(path.join(__dirname, '../database/migrations/007_running.sql'), 'utf8');
++  const connection = await mysql.createConnection({ ...env.db, multipleStatements: true });
++  try {
++    await connection.query(sql);
++  } finally {
++    await connection.end();
++  }
++  assert.equal((await dashboard(ann)).body.all_time.activities, 4);
++});
++
++test('pace: ข้อมูลไม่พอเป็น null', () => {
++  assert.equal(paceSecondsPerKm(5000, 1800), 360);
++  assert.equal(paceSecondsPerKm(0, 1800), null);
++  assert.equal(paceSecondsPerKm(null, 1800), null);
++  assert.equal(paceSecondsPerKm(5000, null), null);
++});
++
++test('หน้าเว็บโหลดไฟล์ของโมดูล Running ได้', async () => {
++  for (const url of ['index.js', 'dashboard.js', 'styles.css']) {
++    assert.equal((await fetch(`${ctx.base}/js/modules/running/${url}`)).status, 200, url);
++  }
++});

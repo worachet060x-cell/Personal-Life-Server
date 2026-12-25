@@ -7,6 +7,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Personal Life Server</title>
   <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/js/modules/running/styles.css">
 </head>
 <body>
   <p id="loading" class="center muted">กำลังโหลด…</p>
@@ -444,6 +445,51 @@
           <button type="button" class="primary" id="rec-new"><i data-lucide="plus"></i>เพิ่มรายการประจำ</button>
         </div>
         <div id="rec-list" class="stack"></div>
+      </section>
+
+      <section id="running-page" hidden>
+        <div class="toolbar" role="group" aria-label="ช่วงเวลา">
+          <button type="button" data-run-range="30">30 วัน</button>
+          <button type="button" data-run-range="90">90 วัน</button>
+          <button type="button" data-run-range="365">1 ปี</button>
+          <button type="button" data-run-range="custom">กำหนดเอง</button>
+        </div>
+        <form id="running-range-form" class="card range" novalidate hidden>
+          <label>จาก<input type="date" name="from" min="2000-01-01"></label>
+          <label>ถึง<input type="date" name="to" min="2000-01-01"></label>
+          <button class="primary" type="submit">ดูข้อมูล</button>
+          <p class="form-message" role="alert"></p>
+        </form>
+        <div id="running-body" hidden>
+          <dl id="running-headline" class="tiles"></dl>
+          <p id="running-range-label" class="muted"></p>
+          <div id="running-empty" class="card empty" hidden>
+            <i data-lucide="footprints"></i>
+            <p id="running-empty-text" class="muted"></p>
+          </div>
+          <div id="running-stats">
+            <dl id="running-totals" class="tiles"></dl>
+            <div class="grid">
+              <article class="card span">
+                <h2>ระยะรายสัปดาห์</h2>
+                <div class="chart small"><canvas id="running-weekly" role="img" aria-label="กราฟระยะวิ่งรายสัปดาห์"></canvas></div>
+              </article>
+              <article class="card span">
+                <h2>ระยะรายเดือน</h2>
+                <div class="chart small"><canvas id="running-monthly" role="img" aria-label="กราฟระยะวิ่งรายเดือน"></canvas></div>
+              </article>
+              <article class="card span">
+                <h2>ผลการวิ่งล่าสุด</h2>
+                <p id="running-latest-date" class="muted"></p>
+                <dl id="running-latest" class="tiles"></dl>
+              </article>
+              <article class="card span">
+                <h2>กิจกรรมล่าสุด</h2>
+                <ul id="running-recent" class="list"></ul>
+              </article>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section id="members-page" class="settings" hidden>

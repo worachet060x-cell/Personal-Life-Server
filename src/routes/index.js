@@ -33,6 +33,7 @@ router.put('/profile', profile.updateProfile);
 // ---------- โมดูลของแต่ละแอป (เพิ่มแอปใหม่: สร้าง src/modules/<ชื่อ>/routes.js แล้วลงทะเบียนที่นี่) ----------
 require('../modules/fitness/routes')(router);
 require('../modules/finance/routes')(router);
+require('../modules/running/routes')(router);
 
 // ---------- ผู้ดูแลระบบ: จัดการบัญชีเท่านั้น ไม่มีทางอ่านข้อมูลสุขภาพของคนอื่น ----------
 router.use('/admin', requireAdmin);

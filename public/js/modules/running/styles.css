@@ -1,0 +1,13 @@
+/* Running: สีประจำโมดูล ใช้เฉพาะภายในหน้า Running (ส่วนอื่นใช้ css/main.css) */
+#running-page { --running: #ff8a4c; display: flex; flex-direction: column; gap: 16px; }
+#running-page .toolbar, #running-page .tiles, #running-page .range { margin: 0; }
+#running-headline > div { border-top: 3px solid var(--running); }
+#running-headline dd { font-size: 2rem; }
+#running-stats, #running-body { display: flex; flex-direction: column; gap: 16px; }
+#running-latest { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#running-latest > div { background: var(--raised); }
+
+@media (max-width: 800px) {
+  #running-page .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #running-headline dd { font-size: 1.6rem; }
+}

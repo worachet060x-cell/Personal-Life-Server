@@ -4,9 +4,10 @@ import { $, el, icons, today, shiftDate, pageError, handleForm, showSuccess } fr
 import { showMembers } from './system/members.js';
 import fitness from './modules/fitness/index.js';
 import finance from './modules/finance/index.js';
+import running from './modules/running/index.js';
 
 // เพิ่มแอปใหม่: สร้างโฟลเดอร์ modules/<ชื่อ>/ พร้อม index.js แล้วใส่ไว้ในรายการนี้
-const MODULES = [fitness, finance];
+const MODULES = [fitness, finance, running];
 
 const HOME = 'home';
 // หน้าระบบที่ไม่ใช่ของแอปใดแอปหนึ่ง
